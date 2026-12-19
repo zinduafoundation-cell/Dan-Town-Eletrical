@@ -12,7 +12,18 @@ export function ProductCardImage({
 }) {
   const [failed, setFailed] = useState(false);
 
-  if (!src || failed) return <div className="product-shape" aria-hidden="true" />;
+  if (!src || failed) {
+    return (
+      <Image
+        src="/images/categories/electrical.jpg"
+        alt={alt}
+        fill
+        sizes="(max-width: 640px) 45vw, (max-width: 1024px) 30vw, 240px"
+        className="product-card-image"
+        unoptimized
+      />
+    );
+  }
 
   return (
     <Image

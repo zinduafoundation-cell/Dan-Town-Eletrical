@@ -588,8 +588,7 @@ export async function getCatalogCategories(
     }
 
     return data;
-  } catch (err) {
-    console.error("Exception fetching categories:", err);
+  } catch {
     return [];
   }
 }

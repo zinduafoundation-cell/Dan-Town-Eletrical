@@ -32,25 +32,11 @@ function mapCampaigns(data: HomeCampaignRecord[]): HomeCampaign[] {
 
 export async function getHomepageCampaigns(supabase: ServiceClient): Promise<HomeCampaign[]> {
   const now = new Date().toISOString();
-  const { data, error } = await supabase
-    .from("storefront_promotions")
-    .select("id,title,description,badge,image_url,mobile_image_url,cta_label,destination_url")
-    .eq("is_active", true)
-    .eq("show_on_homepage", true)
-    .or(`starts_at.is.null,starts_at.lte.${now}`)
-    .or(`ends_at.is.null,ends_at.gte.${now}`)
-    .order("sort_order", { ascending: true })
-    .order("created_at", { ascending: false })
-    .limit(6);
 
-  if (
-    error?.message.includes("mobile_image_url") &&
-    (error.code === "42703" || error.code === "PGRST204")
-  ) {
-    console.warn("Homepage campaign schema is missing mobile_image_url; using campaign desktop images instead.");
-    const fallback = await supabase
+  try {
+    const { data, error } = await supabase
       .from("storefront_promotions")
-      .select("id,title,description,badge,image_url,cta_label,destination_url")
+      .select("id,title,description,badge,image_url,mobile_image_url,cta_label,destination_url")
       .eq("is_active", true)
       .eq("show_on_homepage", true)
       .or(`starts_at.is.null,starts_at.lte.${now}`)
@@ -58,17 +44,48 @@ export async function getHomepageCampaigns(supabase: ServiceClient): Promise<Hom
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: false })
       .limit(6);
-    if (fallback.error) {
-      console.error("Unable to load homepage campaigns:", fallback.error.code ?? "unknown");
+
+    const errorText = `${error?.code ?? ""} ${error?.message ?? ""}`;
+    const isMissingStorefrontTable =
+      errorText.includes("storefront_promotions") &&
+      (errorText.includes("does not exist") || errorText.includes("not found") || error?.code === "PGRST205");
+    const isMissingHomepageColumn =
+      errorText.includes("show_on_homepage") &&
+      (error?.code === "42703" || error?.code === "PGRST204" || errorText.includes("does not exist") || errorText.includes("not found"));
+
+    if (error && (isMissingStorefrontTable || isMissingHomepageColumn)) {
       return [];
     }
-    return mapCampaigns(fallback.data ?? []);
-  }
 
-  if (error) {
-    console.error("Unable to load homepage campaigns:", error.code ?? "unknown");
+    if (
+      error?.message.includes("mobile_image_url") &&
+      (error.code === "42703" || error.code === "PGRST204")
+    ) {
+      console.warn("Homepage campaign schema is missing mobile_image_url; using campaign desktop images instead.");
+      const fallback = await supabase
+        .from("storefront_promotions")
+        .select("id,title,description,badge,image_url,cta_label,destination_url")
+        .eq("is_active", true)
+        .eq("show_on_homepage", true)
+        .or(`starts_at.is.null,starts_at.lte.${now}`)
+        .or(`ends_at.is.null,ends_at.gte.${now}`)
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: false })
+        .limit(6);
+      if (fallback.error) return [];
+      return mapCampaigns(fallback.data ?? []);
+    }
+
+    if (error) {
+      const isFetchFailure = /fetch failed|failed to fetch|network/i.test(errorText);
+      if (!isFetchFailure) {
+        console.error("Unable to load homepage campaigns:", error.code || error.message || "unknown");
+      }
+      return [];
+    }
+
+    return mapCampaigns(data ?? []);
+  } catch {
     return [];
   }
-
-  return mapCampaigns(data ?? []);
 }
