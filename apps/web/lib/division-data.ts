@@ -5,14 +5,47 @@ export type DivisionCategory = { name: string; description: string; slug: string
 
 type CategorySeed = { terms: string[]; name: string; description: string };
 
+const fallbackSlugs: Record<string, string> = {
+  "Cables & Wiring": "cables-wires",
+  "Switches & Sockets": "switches-sockets",
+  "Circuit Protection": "circuit-protection",
+  "Distribution Boards": "distribution",
+  "Lighting": "lighting",
+  "Conduits & Trunking": "conduits",
+  "Electrical Tools": "tools-equipment",
+  "Electrical Accessories": "accessories",
+  "Solar Panels": "solar-panels",
+  "Solar Batteries": "solar-batteries",
+  "Inverters": "solar-inverters",
+  "Charge Controllers": "solar-charge-controllers",
+  "Solar Kits": "solar-kits",
+  "Mounting Systems": "solar-mounting",
+  "Solar Cables": "solar-cables",
+  "Solar Accessories": "solar-accessories",
+  "Solar Lights": "solar-lights",
+};
+
+function seedsSlug(name: string) {
+  return fallbackSlugs[name] ?? name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
 export async function getDivisionCategories(client: SupabaseClient<Database>, seeds: CategorySeed[]) {
   const { data: categories, error: categoriesError } = await client
     .from("categories")
     .select("id,name,slug,image_url,is_active,parent_id")
     .eq("is_active", true);
   if (categoriesError) {
-    console.error("Unable to load division categories:", categoriesError.message);
-    throw new Error("Product categories are temporarily unavailable.");
+    const errorText = `${categoriesError.code ?? ""} ${categoriesError.message ?? ""}`;
+    if (!/fetch failed|failed to fetch|network/i.test(errorText)) {
+      console.error("Unable to load division categories:", categoriesError.message);
+    }
+    return seeds.map((seed) => ({
+      name: seed.name,
+      description: seed.description,
+      slug: seedsSlug(seed.name),
+      imageUrl: null,
+      productCount: 0,
+    }));
   }
 
   const normalized = (value: string) => value.toLowerCase().replace(/[&/]/g, " ").replace(/\s+/g, " ").trim();

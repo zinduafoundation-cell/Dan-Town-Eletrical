@@ -7,6 +7,7 @@ import {
   StorefrontShell
 } from "@/components/storefront";
 import { createSupabaseServiceClient } from "@/lib/supabase/server";
+import { categories as fallbackCategories } from "@/lib/store-data";
 import {
   getCatalogCategories,
   getCatalogProducts,
@@ -61,6 +62,10 @@ export default async function ShopPage({
       category: category || undefined
     })
   ]);
+  const categoryFilters = categories.length
+    ? categories
+    : fallbackCategories.map((item) => ({ id: item.id, name: item.name, slug: item.slug }));
+
   const productTotalLabel =
     productCount >= 1000
       ? "1,000+"
@@ -98,7 +103,7 @@ export default async function ShopPage({
                 All products
               </Link>
 
-              {categories.map((item) => (
+              {categoryFilters.map((item) => (
                 <Link
                   key={item.id}
                   href={{
