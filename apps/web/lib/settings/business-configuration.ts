@@ -9,19 +9,35 @@ export async function loadBusinessConfiguration(): Promise<{
   updatedAt: string | null;
   saved: boolean;
 }> {
-  const { data, error } = await createSupabaseServiceClient()
-    .from("business_document_settings")
-    .select("template,updated_at")
-    .eq("id", "dantown")
-    .maybeSingle();
-  if (error) throw error;
-  const parsed = businessDocumentSettingsSchema.safeParse(data?.template);
-  if (data && !parsed.success) throw new Error("Saved business configuration is invalid.");
-  return {
-    documentSettings: parsed.success ? parsed.data : defaultBusinessDocumentSettings,
-    updatedAt: data?.updated_at ?? null,
-    saved: Boolean(data),
-  };
+  try {
+    const { data, error } = await createSupabaseServiceClient()
+      .from("business_document_settings")
+      .select("template,updated_at")
+      .eq("id", "dantown")
+      .maybeSingle();
+    if (error) return {
+      documentSettings: defaultBusinessDocumentSettings,
+      updatedAt: null,
+      saved: false,
+    };
+    const parsed = businessDocumentSettingsSchema.safeParse(data?.template);
+    if (data && !parsed.success) return {
+      documentSettings: defaultBusinessDocumentSettings,
+      updatedAt: null,
+      saved: false,
+    };
+    return {
+      documentSettings: parsed.success ? parsed.data : defaultBusinessDocumentSettings,
+      updatedAt: data?.updated_at ?? null,
+      saved: Boolean(data),
+    };
+  } catch {
+    return {
+      documentSettings: defaultBusinessDocumentSettings,
+      updatedAt: null,
+      saved: false,
+    };
+  }
 }
 
 export async function saveBusinessConfiguration(settings: BusinessDocumentSettings, updatedBy: string | null) {
