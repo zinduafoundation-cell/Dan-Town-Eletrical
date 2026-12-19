@@ -6,6 +6,7 @@ import { PWARegister } from "@/components/pwa-register";
 import { CentreAppGuard } from "@/components/centre/centre-app-guard";
 import { HistoryNavigation } from "@/components/history-navigation";
 import { ReceiptEffect } from "@/components/pos/receipt-effect";
+import { ChristmasCampaignModal } from "@/components/christmas-campaign-modal";
 import "./globals.css";
 import "./styles/centre-app.css";
 import "./auth.css";
@@ -32,6 +33,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
 				<PWARegister />
 				<CentreAppGuard />
 				<Providers>
+					<ChristmasCampaignModal />
 					{children}
 					<HistoryNavigation />
 					<ReceiptEffect />

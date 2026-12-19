@@ -493,6 +493,34 @@ body { background: var(--paper); color: var(--ink); }
   @keyframes welcome-entry-in { from { opacity: 0; } to { opacity: 1; } }
   @keyframes welcome-card-in { from { opacity: 0; transform: translateY(16px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
   @keyframes welcome-pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(209,255,66,.25); } 50% { box-shadow: 0 0 0 12px rgba(209,255,66,0); } }
+
+  .christmas-campaign-backdrop { align-items: center; animation: christmas-backdrop-in 180ms ease-out; background: rgba(3,18,38,.68); backdrop-filter: blur(8px); display: flex; inset: 0; justify-content: center; padding: 18px; position: fixed; z-index: var(--z-modal); }
+  .christmas-campaign-modal { animation: christmas-modal-in 220ms ease-out; background: #fff; border: 1px solid #e5ebf2; border-radius: 12px; box-shadow: 0 24px 80px rgba(3,18,38,.32); max-width: 440px; overflow: hidden; padding: 34px; position: relative; width: 100%; }
+  .christmas-campaign-modal::before { background: linear-gradient(90deg,#0e6c45 0 33%,#fff 33% 66%,#c73535 66%); content: ""; height: 5px; left: 0; position: absolute; right: 0; top: 0; }
+  .christmas-campaign-close { align-items: center; background: #f1f5f9; border: 0; border-radius: 50%; color: #17324f; cursor: pointer; display: inline-flex; height: 36px; justify-content: center; position: absolute; right: 12px; top: 12px; width: 36px; }
+  .christmas-campaign-icon { align-items: center; background: #eef7f2; border: 1px solid #cfe2d7; border-radius: 50%; color: #0e6c45; display: flex; height: 54px; justify-content: center; margin-bottom: 18px; width: 54px; }
+  .christmas-campaign-modal .eyebrow { color: #c73535; margin: 0 0 8px; }
+  .christmas-campaign-modal h2 { font-size: clamp(26px,5vw,36px); letter-spacing: 0; margin: 0 0 12px; }
+  .christmas-campaign-modal > p:not(.eyebrow) { color: #51687f; line-height: 1.6; margin: 0 0 22px; }
+  .christmas-campaign-actions { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; }
+  .christmas-campaign-actions .button { justify-content: center; text-align: center; width: 100%; }
+  .inventory-overview { display: grid; gap: 12px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .inventory-overview article { background: #fff; border: 1px solid #dde6ef; border-radius: 10px; display: grid; gap: 5px; padding: 16px; }
+  .inventory-overview article span, .inventory-overview article small { color: #64748b; font-size: 12px; }
+  .inventory-overview article strong { color: #16324f; font-size: 24px; }
+  .inventory-quick-delta { display: grid; gap: 8px; grid-template-columns: repeat(4, 1fr); }
+  .inventory-quick-delta button { background: #f1f5f9; border: 1px solid #d6e0ea; border-radius: 8px; color: #17324f; cursor: pointer; font-weight: 800; min-height: 42px; }
+  @keyframes christmas-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes christmas-modal-in { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+  .promotion-preset-row { display: flex; margin-bottom: 4px; }
+  @media (max-width: 700px) {
+    .christmas-campaign-modal { padding: 28px 20px 20px; }
+    .christmas-campaign-actions { grid-template-columns: 1fr; }
+    .inventory-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 420px) {
+    .inventory-overview { grid-template-columns: 1fr; }
+  }
   @media (max-width: 700px) {
     .feature-strip { grid-template-columns: repeat(2, 1fr); margin-bottom: 32px; width: calc(100% - 24px); }
     .feature-strip-item { padding: 16px 13px; }

@@ -87,6 +87,27 @@ export function PromotionManager({ initialPromotions }: { initialPromotions: Pro
     setEditingId(null);
   }
 
+  function applyChristmasPreset() {
+    const now = new Date();
+    const year = now.getFullYear();
+    setEditingId(null);
+    setForm({
+      title: "Christmas Electrical Offers",
+      description: "Power every celebration with festive deals on lighting, solar, cables, and essential electrical supplies.",
+      badge: "Christmas offer",
+      imageUrl: "",
+      mobileImageUrl: "",
+      ctaLabel: "Shop Christmas deals",
+      showOnHomepage: true,
+      destinationUrl: "/deals",
+      startsAt: dateTimeInput(`${year}-12-01T00:00:00`),
+      endsAt: dateTimeInput(`${year}-12-31T23:59:00`),
+      isActive: true,
+      sortOrder: 1,
+    });
+    setMessage("Christmas campaign preset added. Upload banners and save when ready.");
+  }
+
   async function uploadImage(file: File | undefined, slot: "desktop" | "mobile") {
     if (!file) return;
     setUploadingSlot(slot);
@@ -166,6 +187,7 @@ export function PromotionManager({ initialPromotions }: { initialPromotions: Pro
           <p className="eyebrow">Storefront deals</p>
           <h2>{editingId ? "Edit promotion" : "Create a promotion"}</h2>
           <p>Set a message, optional image, destination, and display dates for the public storefront.</p>
+          <div className="promotion-preset-row"><button type="button" className="button button-secondary" onClick={applyChristmasPreset}>Use Christmas preset</button></div>
           {message && <div className="catalog-manager-message" role="status">{message}</div>}
           <label>Promotion title<input maxLength={120} required value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} /></label>
           <label>Short description<textarea maxLength={600} rows={4} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
