@@ -17,6 +17,7 @@
   "test:e2e": "npm run test:e2e --workspace @dantown/web",
   "migrate": "node supabase-migrations.mjs",
   "migrate-api": "node supabase-migrations-api.mjs",
+  "supabase:repair": "node apply-supabase-repair.mjs",
   "repair-pos-rpc": "node repair-pos-rpc.mjs",
   "verify": "node ./scripts/verify.mjs"
 },
