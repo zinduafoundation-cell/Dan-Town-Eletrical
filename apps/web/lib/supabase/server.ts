@@ -2,6 +2,20 @@ import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import type { Database } from "@dantown/database";
+
+const SUPABASE_FETCH_TIMEOUT_MS = 2500;
+
+function createBoundedFetch() {
+  return async (input: RequestInfo | URL, init?: RequestInit) => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), SUPABASE_FETCH_TIMEOUT_MS);
+    try {
+      return await fetch(input, { ...init, signal: controller.signal });
+    } finally {
+      clearTimeout(timeout);
+    }
+  };
+}
 import { getPublicEnv } from "../env";
 import {
   applySessionPersistence,
@@ -23,6 +37,7 @@ export async function createSupabaseServerClient(options?: {
     NEXT_PUBLIC_SUPABASE_URL,
     NEXT_PUBLIC_SUPABASE_ANON_KEY,
     {
+      global: { fetch: createBoundedFetch() },
       cookies: {
         getAll() {
           return cookieStore.getAll();
@@ -49,6 +64,7 @@ export function createSupabaseServiceClient() {
 
   const { NEXT_PUBLIC_SUPABASE_URL } = getPublicEnv();
   return createClient<Database>(NEXT_PUBLIC_SUPABASE_URL, serviceKey, {
+    global: { fetch: createBoundedFetch() },
     auth: {
       autoRefreshToken: false,
       persistSession: false,

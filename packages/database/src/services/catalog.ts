@@ -467,7 +467,10 @@ export async function getCatalogProducts(
         return getFilteredProducts(options);
       }
 
-      console.error("Exception fetching catalog products:", err);
+      const errorText = err instanceof Error ? `${err.name} ${err.message}` : String(err);
+      if (!/fetch failed|failed to fetch|network/i.test(errorText)) {
+        console.error("Exception fetching catalog products:", err);
+      }
       return [];
   }
 }
@@ -525,8 +528,11 @@ export async function getCatalogProductCount(
     if (error) throw error;
     return count ?? 0;
   } catch (err) {
+    if (/fetch failed|failed to fetch|network/i.test(err instanceof Error ? `${err.name} ${err.message}` : String(err))) {
+      return process.env.NODE_ENV === "development" ? getFilteredProducts(options).length : 0;
+    }
     console.error("Exception counting catalog products:", err);
-    return 0;
+    return process.env.NODE_ENV === "development" ? getFilteredProducts(options).length : 0;
   }
 }
 

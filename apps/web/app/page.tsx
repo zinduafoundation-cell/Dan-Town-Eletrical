@@ -5,6 +5,7 @@ import { ProductCard, StorefrontShell } from "@/components/storefront";
 import { createSupabaseServiceClient } from "@/lib/supabase/server";
 import { getHomepageCampaigns } from "@/lib/homepage-campaigns";
 import { getCatalogCategories, getCatalogProducts } from "@dantown/database";
+import { categories as fallbackCategories } from "@/lib/store-data";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,17 @@ export default async function HomePage() {
     bestSellerRequest,
   ]);
 
-  const popularCategories = categoriesData
+  const categorySource = categoriesData.length
+    ? categoriesData
+    : fallbackCategories.map((category) => ({
+        id: category.id,
+        name: category.name,
+        slug: category.slug,
+        description: category.description,
+        image_url: null,
+      }));
+
+  const popularCategories = categorySource
     .slice(0, 6)
     .map((category) => ({
       ...category,

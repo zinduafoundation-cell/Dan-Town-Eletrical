@@ -1,4 +1,4 @@
-const CACHE_NAME = "dantown-centre-pwa-v1";
+const CACHE_NAME = "dantown-centre-pwa-v2";
 const OFFLINE_PAGE = "/centre/offline";
 
 function isPrivateNavigation(url) {
@@ -116,8 +116,28 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (request.destination === "script" || request.destination === "style" || request.destination === "font") {
-    event.respondWith(fetch(request).catch(async () => {
+  if (request.destination === "script" || request.destination === "style" || request.destination === "font" || request.destination === "image") {
+    event.respondWith(fetch(request).then(async (response) => {
+      if (response.ok) {
+        const cache = await caches.open(CACHE_NAME);
+        await cache.put(request, response.clone());
+      }
+      return response;
+    }).catch(async () => {
+      const cached = await caches.match(request);
+      return cached ?? Response.error();
+    }));
+    return;
+  }
+
+  if (request.mode === "navigate") {
+    event.respondWith(fetch(request).then(async (response) => {
+      if (response.ok) {
+        const cache = await caches.open(CACHE_NAME);
+        await cache.put(request, response.clone());
+      }
+      return response;
+    }).catch(async () => {
       const cached = await caches.match(request);
       return cached ?? Response.error();
     }));
