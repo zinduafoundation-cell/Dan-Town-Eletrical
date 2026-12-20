@@ -19,6 +19,17 @@ describe("Supabase proxy session refresh", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "public-test-key");
   });
 
+  it("redirects safely when getClaims returns null data", async () => {
+    mocks.createServerClient.mockImplementation(() => ({
+      auth: { getClaims: vi.fn().mockResolvedValue({ data: null, error: null }) },
+    }));
+
+    const response = await proxy(new NextRequest("https://shop.example/centre/system-health"));
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toContain("/centre/login");
+  });
+
   it("passes refreshed auth cookies to both the response and downstream request", async () => {
     let proxyCookies: { setAll: (cookies: Array<{ name: string; value: string; options: { path: string } }>, headers: Record<string, string>) => void } | undefined;
     const getClaims = vi.fn(async () => {

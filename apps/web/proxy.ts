@@ -3,6 +3,16 @@ import { NextResponse, type NextRequest } from "next/server";
 import { applySessionPersistence, AUTH_SESSION_PERSISTENCE_COOKIE, readSessionPersistence } from "./lib/auth/session-cookies";
 
 const protectedPrefixes = ["/account", "/business", "/business-center", "/centre", "/staff", "/admin", "/pos"];
+const staffDestinationPrefixes = ["/business-center", "/business", "/centre", "/staff", "/admin", "/pos"];
+
+function isStaffDestination(value: string | null) {
+  return Boolean(
+    value &&
+      value.startsWith("/") &&
+      !value.startsWith("//") &&
+      staffDestinationPrefixes.some((prefix) => value === prefix || value.startsWith(`${prefix}/`)),
+  );
+}
 
 function shouldBypassRouteAuth() {
   if (process.env.NODE_ENV !== "development") return false;
@@ -13,6 +23,14 @@ function shouldBypassRouteAuth() {
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
+  if (request.nextUrl.pathname === "/login") {
+    const requestedNext = request.nextUrl.searchParams.get("next");
+    if (isStaffDestination(requestedNext)) {
+      const staffLogin = new URL("/centre/login", request.url);
+      staffLogin.searchParams.set("next", requestedNext!);
+      return NextResponse.redirect(staffLogin);
+    }
+  }
   if (shouldBypassRouteAuth()) return response;
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -38,15 +56,18 @@ export async function proxy(request: NextRequest) {
     },
   });
 
+  const isAccountRoute = request.nextUrl.pathname === "/account" || request.nextUrl.pathname.startsWith("/account/");
   const isCentreLogin = request.nextUrl.pathname === "/centre/login";
   const isProtected = !isCentreLogin && protectedPrefixes.some(
     (prefix) => request.nextUrl.pathname === prefix || request.nextUrl.pathname.startsWith(`${prefix}/`),
   );
   if (!isProtected) return response;
 
-  const { data: { claims }, error } = await supabase.auth.getClaims();
+  const result = await supabase.auth.getClaims();
+  const claims = result?.data?.claims ?? null;
+  const error = result?.error;
   if (error || !claims?.sub) {
-    const loginUrl = new URL(isCentreLogin ? "/centre/login" : "/login", request.url);
+    const loginUrl = new URL(isAccountRoute ? "/login" : "/centre/login", request.url);
     loginUrl.searchParams.set("next", request.nextUrl.pathname);
     const redirectResponse = NextResponse.redirect(loginUrl);
     for (const cookie of response.cookies.getAll()) {
@@ -62,5 +83,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/account/:path*", "/business/:path*", "/business-center/:path*", "/centre/:path*", "/staff/:path*", "/admin/:path*", "/pos/:path*"],
+  matcher: ["/login", "/account/:path*", "/business/:path*", "/business-center/:path*", "/centre/:path*", "/staff/:path*", "/admin/:path*", "/pos/:path*"],
 };
