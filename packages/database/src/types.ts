@@ -64,6 +64,14 @@ export type Database = {
       business_center_access: { Row: BusinessCenterAccess; Insert: BusinessCenterAccessInsert; Update: Partial<BusinessCenterAccessInsert>; Relationships: [] };
       business_document_settings: { Row: BusinessDocumentSettings; Insert: BusinessDocumentSettingsInsert; Update: Partial<BusinessDocumentSettingsInsert>; Relationships: [] };
       storefront_promotions: { Row: StorefrontPromotion; Insert: StorefrontPromotionInsert; Update: Partial<StorefrontPromotionInsert>; Relationships: [] };
+      event_themes: { Row: EventTheme; Insert: EventThemeInsert; Update: Partial<EventThemeInsert>; Relationships: [] };
+      event_campaigns: { Row: EventCampaign; Insert: EventCampaignInsert; Update: Partial<EventCampaignInsert>; Relationships: [] };
+      event_theme_versions: { Row: EventThemeVersion; Insert: EventThemeVersionInsert; Update: Partial<EventThemeVersionInsert>; Relationships: [] };
+      event_audit_logs: { Row: EventAuditLog; Insert: EventAuditLogInsert; Update: Partial<EventAuditLogInsert>; Relationships: [] };
+      system_health_runs: { Row: SystemHealthRun; Insert: SystemHealthRunInsert; Update: Partial<SystemHealthRunInsert>; Relationships: [] };
+      system_health_issues: { Row: SystemHealthIssue; Insert: SystemHealthIssueInsert; Update: Partial<SystemHealthIssueInsert>; Relationships: [] };
+      system_repair_attempts: { Row: SystemRepairAttempt; Insert: SystemRepairAttemptInsert; Update: Partial<SystemRepairAttemptInsert>; Relationships: [] };
+      system_health_alerts: { Row: SystemHealthAlert; Insert: SystemHealthAlertInsert; Update: Partial<SystemHealthAlertInsert>; Relationships: [] };
       business_documents: { Row: BusinessDocument; Insert: BusinessDocumentInsert; Update: Partial<BusinessDocumentInsert>; Relationships: [] };
       business_document_sequences: { Row: BusinessDocumentSequence; Insert: BusinessDocumentSequenceInsert; Update: Partial<BusinessDocumentSequenceInsert>; Relationships: [] };
       business_document_events: { Row: BusinessDocumentEvent; Insert: BusinessDocumentEventInsert; Update: Partial<BusinessDocumentEventInsert>; Relationships: [] };
@@ -107,6 +115,7 @@ export type Database = {
       enqueue_customer_promotion_notifications_worker: { Args: Record<string, never>; Returns: number };
       enqueue_customer_quote_expiry_notifications_worker: { Args: Record<string, never>; Returns: number };
       claim_customer_push_test_slot: { Args: { target_user_id: string }; Returns: boolean };
+      request_postgrest_schema_reload: { Args: Record<string, never>; Returns: boolean };
     };
     Enums: { order_status: OrderStatus; payment_status: PaymentStatus; inventory_movement_type: InventoryMovementType };
     CompositeTypes: {};
@@ -715,6 +724,25 @@ export type BusinessDocumentSettings = { id: "dantown"; template: Json; updated_
 export type BusinessDocumentSettingsInsert = { id?: "dantown"; template: Json; updated_at?: string; updated_by?: string | null };
 export type StorefrontPromotion = { id: string; title: string; description: string; badge: string; image_url: string | null; mobile_image_url: string | null; cta_label: string; show_on_homepage: boolean; destination_url: string; starts_at: string | null; ends_at: string | null; is_active: boolean; sort_order: number; created_by: string | null; created_at: string; updated_at: string };
 export type StorefrontPromotionInsert = Omit<StorefrontPromotion, "id" | "created_at" | "updated_at"> & { id?: string; created_at?: string; updated_at?: string };
+
+export type EventCampaignStatus = "DRAFT" | "SCHEDULED" | "ACTIVE" | "PAUSED" | "EXPIRED" | "ARCHIVED";
+export type EventTheme = { id: string; slug: string; name: string; description: string; template_key: string; palette: Json; typography: Json; decorations: Json; settings: Json; status: "DRAFT" | "PUBLISHED" | "ARCHIVED"; version: number; created_by: string | null; updated_by: string | null; created_at: string; updated_at: string };
+export type EventThemeInsert = Omit<EventTheme, "id" | "created_at" | "updated_at" | "version" | "updated_by" | "typography" | "decorations" | "settings"> & { id?: string; created_at?: string; updated_at?: string; version?: number; updated_by?: string | null; typography?: Json; decorations?: Json; settings?: Json };
+export type EventCampaign = { id: string; theme_id: string; name: string; slug: string; status: EventCampaignStatus; priority: number; starts_at: string | null; ends_at: string | null; emergency_disabled: boolean; timezone: string; config: Json; created_by: string | null; updated_by: string | null; created_at: string; updated_at: string };
+export type EventCampaignInsert = Omit<EventCampaign, "id" | "created_at" | "updated_at" | "updated_by" | "priority" | "emergency_disabled" | "config"> & { id?: string; created_at?: string; updated_at?: string; updated_by?: string | null; priority?: number; emergency_disabled?: boolean; config?: Json };
+export type EventThemeVersion = { id: string; theme_id: string; version: number; snapshot: Json; created_by: string | null; created_at: string };
+export type EventThemeVersionInsert = Omit<EventThemeVersion, "id" | "created_at"> & { id?: string; created_at?: string };
+export type EventAuditLog = { id: string; campaign_id: string | null; theme_id: string | null; action: string; metadata: Json; actor_user_id: string | null; created_at: string };
+export type EventAuditLogInsert = Omit<EventAuditLog, "id" | "created_at"> & { id?: string; created_at?: string };
+export type SystemHealthStatus = "healthy" | "degraded" | "critical" | "unknown";
+export type SystemHealthRun = { id: string; started_by: string | null; trigger_source: "manual" | "scheduled" | "deployment"; scope: string; status: SystemHealthStatus; check_count: number; issue_count: number; results: Json; duration_ms: number; created_at: string };
+export type SystemHealthRunInsert = Omit<SystemHealthRun, "id" | "created_at"> & { id?: string; created_at?: string };
+export type SystemHealthIssue = { id: string; run_id: string; check_id: string; area: string; severity: "degraded" | "critical"; title: string; summary: string; status: "open" | "resolved" | "accepted"; repair_key: "reload_postgrest_schema" | null; created_at: string; resolved_at: string | null };
+export type SystemHealthIssueInsert = Omit<SystemHealthIssue, "id" | "created_at" | "resolved_at"> & { id?: string; created_at?: string; resolved_at?: string | null };
+export type SystemRepairAttempt = { id: string; run_id: string | null; issue_id: string | null; repair_key: "reload_postgrest_schema"; status: "started" | "verified" | "failed" | "rolled_back"; verification: Json; actor_user_id: string | null; error_summary: string | null; started_at: string; completed_at: string | null };
+export type SystemRepairAttemptInsert = Omit<SystemRepairAttempt, "id" | "started_at" | "completed_at"> & { id?: string; started_at?: string; completed_at?: string | null };
+export type SystemHealthAlert = { id: string; issue_id: string | null; severity: "degraded" | "critical"; title: string; summary: string; acknowledged_by: string | null; acknowledged_at: string | null; created_at: string };
+export type SystemHealthAlertInsert = Omit<SystemHealthAlert, "id" | "acknowledged_by" | "acknowledged_at" | "created_at"> & { id?: string; acknowledged_by?: string | null; acknowledged_at?: string | null; created_at?: string };
 export type BusinessDocumentType =
   | "QUOTATION" | "SALES_ORDER" | "PROFORMA_INVOICE" | "INVOICE" | "RECEIPT"
   | "CREDIT_NOTE" | "DEBIT_NOTE" | "CUSTOMER_STATEMENT" | "SALES_RETURN_FORM"

@@ -21,6 +21,14 @@ type PortalNavigationItem = {
 
 const portalNavigationGroups: PortalNavigationItem[] = [
   {
+    label: "System Health",
+    href: "/centre/system-health",
+    icon: "Activity",
+    children: [
+      { label: "Health Checkup", href: "/centre/system-health", icon: "Activity", permission: "settings.manage" },
+    ],
+  },
+  {
     label: "Business Documents",
     href: "/admin/documents",
     icon: "FileText",

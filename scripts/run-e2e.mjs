@@ -66,7 +66,7 @@ function stopServer(server) {
 async function runPlaywright() {
   const runner = spawn(
     process.execPath,
-    [resolve(root, "node_modules/@playwright/test/cli.js"), "test", "--config", resolve(web, "playwright.config.ts")],
+    [resolve(root, "node_modules/@playwright/test/cli.js"), "test", "--config", resolve(web, "playwright.config.ts"), ...process.argv.slice(2)],
     { cwd: web, env: childEnvironment, stdio: "inherit", windowsHide: true },
   );
   return waitForExit(runner);
