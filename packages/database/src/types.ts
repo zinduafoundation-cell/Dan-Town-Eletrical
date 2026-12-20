@@ -72,6 +72,8 @@ export type Database = {
       system_health_issues: { Row: SystemHealthIssue; Insert: SystemHealthIssueInsert; Update: Partial<SystemHealthIssueInsert>; Relationships: [] };
       system_repair_attempts: { Row: SystemRepairAttempt; Insert: SystemRepairAttemptInsert; Update: Partial<SystemRepairAttemptInsert>; Relationships: [] };
       system_health_alerts: { Row: SystemHealthAlert; Insert: SystemHealthAlertInsert; Update: Partial<SystemHealthAlertInsert>; Relationships: [] };
+      product_image_jobs: { Row: ProductImageJob; Insert: ProductImageJobInsert; Update: Partial<ProductImageJobInsert>; Relationships: [] };
+      product_image_batch_runs: { Row: ProductImageBatchRun; Insert: ProductImageBatchRunInsert; Update: Partial<ProductImageBatchRunInsert>; Relationships: [] };
       business_documents: { Row: BusinessDocument; Insert: BusinessDocumentInsert; Update: Partial<BusinessDocumentInsert>; Relationships: [] };
       business_document_sequences: { Row: BusinessDocumentSequence; Insert: BusinessDocumentSequenceInsert; Update: Partial<BusinessDocumentSequenceInsert>; Relationships: [] };
       business_document_events: { Row: BusinessDocumentEvent; Insert: BusinessDocumentEventInsert; Update: Partial<BusinessDocumentEventInsert>; Relationships: [] };
@@ -116,9 +118,10 @@ export type Database = {
       enqueue_customer_quote_expiry_notifications_worker: { Args: Record<string, never>; Returns: number };
       claim_customer_push_test_slot: { Args: { target_user_id: string }; Returns: boolean };
       request_postgrest_schema_reload: { Args: Record<string, never>; Returns: boolean };
+      enqueue_missing_product_images: { Args: { p_limit?: number }; Returns: number };
     };
     Enums: { order_status: OrderStatus; payment_status: PaymentStatus; inventory_movement_type: InventoryMovementType };
-    CompositeTypes: {};
+    CompositeTypes: { [key: string]: never };
   };
 };
 
@@ -743,6 +746,11 @@ export type SystemRepairAttempt = { id: string; run_id: string | null; issue_id:
 export type SystemRepairAttemptInsert = Omit<SystemRepairAttempt, "id" | "started_at" | "completed_at"> & { id?: string; started_at?: string; completed_at?: string | null };
 export type SystemHealthAlert = { id: string; issue_id: string | null; severity: "degraded" | "critical"; title: string; summary: string; acknowledged_by: string | null; acknowledged_at: string | null; created_at: string };
 export type SystemHealthAlertInsert = Omit<SystemHealthAlert, "id" | "acknowledged_by" | "acknowledged_at" | "created_at"> & { id?: string; acknowledged_by?: string | null; acknowledged_at?: string | null; created_at?: string };
+export type ProductImageJobStatus = "QUEUED" | "DISCOVERING" | "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "UPLOADING" | "COMPLETED" | "FAILED" | "PAUSED";
+export type ProductImageJob = { id: string; product_id: string; batch_id: string | null; status: ProductImageJobStatus; source: string | null; source_url: string | null; storage_path: string | null; candidate_url: string | null; thumbnail_url: string | null; alt_text: string | null; match_confidence: number | null; duplicate_of: string | null; content_hash: string | null; attempted_count: number; error_summary: string | null; approved_by: string | null; approved_at: string | null; created_at: string; updated_at: string };
+export type ProductImageJobInsert = Pick<ProductImageJob, "product_id" | "status"> & Partial<Omit<ProductImageJob, "id" | "product_id" | "status" | "attempted_count" | "created_at" | "updated_at">> & { id?: string; batch_id?: string | null; attempted_count?: number; created_at?: string; updated_at?: string };
+export type ProductImageBatchRun = { id: string; scope: "missing" | "one_image" | "all_products"; status: "RUNNING" | "PAUSED" | "COMPLETED" | "FAILED" | "CANCELLED"; batch_size: number; total_products: number; processed_products: number; approved_products: number; rejected_products: number; failed_products: number; actor_user_id: string | null; started_at: string; completed_at: string | null; updated_at: string };
+export type ProductImageBatchRunInsert = Omit<ProductImageBatchRun, "id" | "started_at" | "completed_at" | "updated_at"> & { id?: string; started_at?: string; completed_at?: string | null; updated_at?: string };
 export type BusinessDocumentType =
   | "QUOTATION" | "SALES_ORDER" | "PROFORMA_INVOICE" | "INVOICE" | "RECEIPT"
   | "CREDIT_NOTE" | "DEBIT_NOTE" | "CUSTOMER_STATEMENT" | "SALES_RETURN_FORM"

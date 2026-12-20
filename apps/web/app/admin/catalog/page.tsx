@@ -2,6 +2,7 @@ import { requireAuthorizedPermission } from "../../../lib/auth/server";
 import { createSupabaseServiceClient } from "../../../lib/supabase/server";
 import CatalogWorkspace from "../../../components/admin/catalog-workspace";
 import { PortalShell } from "../../portal-shell";
+import "../../styles/bulk-product-image-studio.css";
 
 export const dynamic = "force-dynamic";
 

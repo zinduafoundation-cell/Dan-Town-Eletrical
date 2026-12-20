@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Barcode, Boxes, LayoutDashboard } from "lucide-react";
+import { Barcode, Boxes, Images, LayoutDashboard } from "lucide-react";
 import { type ComponentProps, useState } from "react";
 import CatalogManager from "./catalog-manager";
 
@@ -16,6 +16,11 @@ const BulkProductActions = dynamic(
   }
 );
 
+const BulkProductImageStudio = dynamic(
+  () => import("./bulk-product-image-studio").then((module) => module.BulkProductImageStudio),
+  { loading: () => <WorkspaceLoading label="Preparing image studio" />, ssr: false }
+);
+
 const ProductBarcodeManager = dynamic(
   () =>
     import("./product-barcode-manager").then(
@@ -28,7 +33,7 @@ const ProductBarcodeManager = dynamic(
 );
 
 type CatalogWorkspaceProps = ComponentProps<typeof CatalogManager>;
-type WorkspaceView = "catalog" | "bulk" | "barcodes";
+type WorkspaceView = "catalog" | "bulk" | "images" | "barcodes";
 
 function WorkspaceLoading({ label }: { label: string }) {
   return (
@@ -66,6 +71,12 @@ export default function CatalogWorkspace({
       label: "Bulk actions",
       detail: "Publish, archive, or organise several products together.",
       icon: Boxes,
+    },
+    {
+      id: "images",
+      label: "Product images",
+      detail: "Audit, review, and approve product media.",
+      icon: Images,
     },
     {
       id: "barcodes",
@@ -132,6 +143,7 @@ export default function CatalogWorkspace({
         {view === "bulk" && (
           <BulkProductActions brands={brands} categories={categories} products={products} />
         )}
+        {view === "images" && <BulkProductImageStudio />}
         {view === "barcodes" && <ProductBarcodeManager products={products} />}
       </div>
     </section>

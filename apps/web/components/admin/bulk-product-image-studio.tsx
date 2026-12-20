@@ -1,0 +1,202 @@
+"use client";
+
+import Image from "next/image";
+import { useEffect, useState } from "react";
+import { Check, ImagePlus, Images, Pause, Play, RefreshCw, Search, Upload, X } from "lucide-react";
+
+type AuditProduct = {
+  id: string;
+  name: string;
+  sku: string;
+  barcode: string | null;
+  slug: string;
+  manufacturerPartNumber: string | null;
+  imageCount: number;
+  status: "no_images" | "one_image" | "multiple_images";
+  duplicateUrlCount: number;
+  primaryImage: string | null;
+};
+
+type ImageJob = {
+  id: string;
+  product_id: string;
+  status: string;
+  candidate_url: string | null;
+  thumbnail_url: string | null;
+  alt_text: string | null;
+  match_confidence: number | null;
+  attempted_count: number;
+  error_summary: string | null;
+  updated_at: string;
+};
+
+type BatchRun = {
+  id: string;
+  scope: "missing" | "one_image" | "all_products";
+  status: string;
+  batch_size: number;
+  total_products: number;
+  processed_products: number;
+  approved_products: number;
+  rejected_products: number;
+  failed_products: number;
+  updated_at: string;
+};
+
+type AuditData = {
+  totals: { noImages: number; oneImage: number; multipleImages: number; duplicateUrls: number };
+  products: AuditProduct[];
+  jobs: ImageJob[];
+  batches: BatchRun[];
+};
+
+export function BulkProductImageStudio() {
+  const [data, setData] = useState<AuditData | null>(null);
+  const [filter, setFilter] = useState<"no_images" | "one_image" | "multiple_images" | "all">("no_images");
+  const [query, setQuery] = useState("");
+  const [scopeLimit, setScopeLimit] = useState(25);
+  const [busy, setBusy] = useState(false);
+  const [uploadingProductId, setUploadingProductId] = useState<string | null>(null);
+  const [message, setMessage] = useState("");
+
+  async function load() {
+    const response = await fetch("/api/admin/product-images", { cache: "no-store" });
+    const result = await response.json() as { data?: AuditData; error?: string };
+    if (!response.ok || !result.data) throw new Error(result.error ?? "Unable to load image audit.");
+    setData(result.data);
+  }
+
+  useEffect(() => {
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void load().catch((error) => {
+        if (active) setMessage(error instanceof Error ? error.message : "Unable to load image audit.");
+      });
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, []);
+
+  async function action(payload: Record<string, unknown>) {
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/admin/product-images", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const result = await response.json() as { data?: unknown; error?: string };
+      if (!response.ok) throw new Error(result.error ?? "Image studio action failed.");
+      setMessage("Image studio updated.");
+      await load();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Image studio action failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const products = (data?.products ?? []).filter((product) => {
+    const matchesFilter = filter === "all" || product.status === filter;
+    const term = query.trim().toLowerCase();
+    const matchesSearch = !term || [product.name, product.sku, product.barcode, product.slug, product.manufacturerPartNumber]
+      .some((value) => value?.toLowerCase().includes(term));
+    return matchesFilter && matchesSearch;
+  });
+
+  async function uploadCandidate(productId: string, file: File | undefined) {
+    if (!file) return;
+    setBusy(true);
+    setUploadingProductId(productId);
+    setMessage("");
+    try {
+      const form = new FormData();
+      form.set("file", file);
+      const response = await fetch(`/api/admin/product-images/candidate/${productId}`, { method: "POST", body: form });
+      const result = await response.json() as { data?: unknown; error?: string };
+      if (!response.ok) throw new Error(result.error ?? "Candidate upload failed.");
+      setMessage("Candidate uploaded and waiting for administrator approval.");
+      await load();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Candidate upload failed.");
+    } finally {
+      setUploadingProductId(null);
+      setBusy(false);
+    }
+  }
+
+  const activeBatch = data?.batches.find((batch) => batch.status === "RUNNING" || batch.status === "PAUSED") ?? null;
+
+  return (
+    <section className="image-studio">
+      <header className="image-studio-header">
+        <div>
+          <p className="eyebrow">Approved product media</p>
+          <h2>Bulk Product Image Studio</h2>
+          <p>Audit, queue, compare, approve, and publish product images without overwriting existing approved media.</p>
+        </div>
+        <button type="button" className="button button-secondary" onClick={() => void load()} disabled={busy}><RefreshCw size={15} /> Refresh audit</button>
+      </header>
+
+      {message && <p className="image-studio-message" role="status">{message}</p>}
+
+      <div className="image-studio-metrics">
+        <article><span><ImagePlus size={18} /></span><div><small>Missing</small><strong>{data?.totals.noImages.toLocaleString() ?? "—"}</strong></div></article>
+        <article><span><Images size={18} /></span><div><small>One image</small><strong>{data?.totals.oneImage.toLocaleString() ?? "—"}</strong></div></article>
+        <article><span><Upload size={18} /></span><div><small>Two or more</small><strong>{data?.totals.multipleImages.toLocaleString() ?? "—"}</strong></div></article>
+        <article><span><X size={18} /></span><div><small>Duplicate URLs</small><strong>{data?.totals.duplicateUrls.toLocaleString() ?? "—"}</strong></div></article>
+      </div>
+
+      <section className="image-studio-batch">
+        <div>
+          <p className="eyebrow">Controlled batch</p>
+          <h3>{activeBatch ? `${activeBatch.status} batch · ${activeBatch.processed_products}/${activeBatch.total_products}` : "No active batch"}</h3>
+          {activeBatch && <div className="image-studio-progress"><span style={{ width: `${activeBatch.total_products ? Math.min(100, (activeBatch.processed_products / activeBatch.total_products) * 100) : 0}%` }} /></div>}
+        </div>
+        <label>Batch size<select value={scopeLimit} onChange={(event) => setScopeLimit(Number(event.target.value))}><option value={25}>25 products</option><option value={50}>50 products</option><option value={100}>100 products</option></select></label>
+        <div className="image-studio-batch-actions">
+          <button type="button" className="button button-primary" disabled={busy} onClick={() => void action({ action: "enqueue", scope: "missing", limit: scopeLimit })}><Upload size={15} /> Queue missing</button>
+          {activeBatch?.status === "RUNNING" && <button type="button" className="button button-secondary" disabled={busy} onClick={() => void action({ action: "pause_batch", batchId: activeBatch.id })}><Pause size={15} /> Pause</button>}
+          {activeBatch?.status === "PAUSED" && <button type="button" className="button button-secondary" disabled={busy} onClick={() => void action({ action: "resume_batch", batchId: activeBatch.id })}><Play size={15} /> Resume</button>}
+        </div>
+      </section>
+
+      <section className="image-studio-toolbar">
+        <label><Search size={16} /><span className="sr-only">Search products</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, SKU, barcode or model" /></label>
+        <div role="tablist" aria-label="Image audit filters">
+          {([["no_images", "No image"], ["one_image", "One image"], ["multiple_images", "Two+"], ["all", "All"]] as const).map(([id, label]) => <button type="button" role="tab" aria-selected={filter === id} className={filter === id ? "is-active" : undefined} key={id} onClick={() => setFilter(id)}>{label}</button>)}
+        </div>
+      </section>
+
+      <div className="image-studio-grid">
+        {products.map((product) => (
+          <article className="image-studio-card" key={product.id}>
+            <div className="image-studio-preview">{product.primaryImage ? <Image src={product.primaryImage} alt={`${product.name} current product image`} fill sizes="(max-width: 560px) 100vw, 220px" unoptimized /> : <div><ImagePlus size={28} /><span>Missing image</span></div>}</div>
+            <div className="image-studio-card-copy">
+              <p className="eyebrow">{product.sku}</p>
+              <h3>{product.name}</h3>
+              <small>{product.manufacturerPartNumber ? `Model ${product.manufacturerPartNumber}` : product.slug}</small>
+              <div className="image-studio-card-status"><span>{product.imageCount} image{product.imageCount === 1 ? "" : "s"}</span>{product.duplicateUrlCount > 0 && <strong>Duplicate URL</strong>}</div>
+              <label className="image-studio-upload"><Upload size={15} />{uploadingProductId === product.id ? "Uploading…" : "Upload verified candidate"}<input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; void uploadCandidate(product.id, file); }} /></label>
+            </div>
+          </article>
+        ))}
+      </div>
+
+      {data?.jobs.length ? <section className="image-studio-jobs">
+        <div className="section-heading"><div><p className="eyebrow">Approval queue</p><h2>Candidate review</h2></div><strong>{data.jobs.length} recent jobs</strong></div>
+        <div className="image-studio-job-list">
+          {data.jobs.map((job) => <article key={job.id} className="image-studio-job">
+            <div className="image-studio-job-preview">{job.candidate_url || job.thumbnail_url ? <Image src={job.candidate_url ?? job.thumbnail_url ?? ""} alt="Candidate product image" fill sizes="64px" unoptimized /> : <div><ImagePlus size={24} /></div>}</div>
+            <div><p className="eyebrow">{job.status}</p><strong>{job.match_confidence ? `${job.match_confidence}% match confidence` : "Awaiting verified match"}</strong><small>{job.error_summary ?? "No upload or verification issue recorded."}</small></div>
+            {job.status === "PENDING_APPROVAL" && <div className="image-studio-job-actions"><button type="button" className="button button-primary" disabled={busy} onClick={() => void action({ action: "approve_job", jobId: job.id })}><Check size={15} /> Approve</button><button type="button" className="button button-secondary" disabled={busy} onClick={() => void action({ action: "reject_job", jobId: job.id })}><X size={15} /> Reject</button></div>}
+            {job.status === "FAILED" && <button type="button" className="button button-secondary" disabled={busy} onClick={() => void action({ action: "retry_job", jobId: job.id })}><RefreshCw size={15} /> Retry</button>}
+          </article>)}
+        </div>
+      </section> : null}
+    </section>
+  );
+}
