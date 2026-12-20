@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 
 const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("audit") }),
+  z.object({ action: z.literal("check_broken"), limit: z.number().int().min(1).max(100).default(50) }),
   z.object({ action: z.literal("enqueue"), scope: z.enum(["missing", "one_image", "all_products"]).default("missing"), limit: z.number().int().min(1).max(100).default(100) }),
   z.object({ action: z.literal("pause_batch"), batchId: z.string().uuid() }),
   z.object({ action: z.literal("resume_batch"), batchId: z.string().uuid() }),
@@ -66,6 +67,39 @@ async function audit(supabase: ReturnType<typeof createSupabaseServiceClient>) {
   return { totals, products: auditProducts, jobs: jobs ?? [], batches: batches ?? [] };
 }
 
+async function checkBrokenUrls(supabase: ReturnType<typeof createSupabaseServiceClient>, limit: number) {
+  const { data: rows, error } = await supabase
+    .from("product_images")
+    .select("id,product_id,image_url")
+    .order("sort_order", { ascending: true })
+    .limit(limit);
+  if (error) throw error;
+  const broken: Array<{ id: string; productId: string; imageUrl: string }> = [];
+  const checked = await Promise.all((rows ?? []).map(async (row) => {
+    if (!/^https?:\/\//i.test(row.image_url)) {
+      broken.push({ id: row.id, productId: row.product_id, imageUrl: row.image_url });
+      return false;
+    }
+    try {
+      const response = await fetch(row.image_url, {
+        method: "HEAD",
+        redirect: "follow",
+        signal: AbortSignal.timeout(4000),
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        broken.push({ id: row.id, productId: row.product_id, imageUrl: row.image_url });
+        return false;
+      }
+      return true;
+    } catch {
+      broken.push({ id: row.id, productId: row.product_id, imageUrl: row.image_url });
+      return false;
+    }
+  }));
+  return { checked: checked.length, broken };
+}
+
 export async function GET() {
   const guard = await getPermissionGuard("products.update");
   if (!guard.ok) return NextResponse.json({ error: guard.message }, { status: guard.status });
@@ -91,6 +125,9 @@ export async function POST(request: Request) {
   try {
     if (parsed.data.action === "audit") {
       return NextResponse.json({ data: await audit(supabase) });
+    }
+    if (parsed.data.action === "check_broken") {
+      return NextResponse.json({ data: await checkBrokenUrls(supabase, parsed.data.limit) });
     }
 
     if (parsed.data.action === "enqueue") {
@@ -164,10 +201,20 @@ export async function POST(request: Request) {
 
     if (parsed.data.action === "reject_job") {
       await supabase.from("product_image_jobs").update({ status: "REJECTED", error_summary: parsed.data.reason ?? "Rejected by administrator." }).eq("id", parsed.data.jobId);
+      if (parsed.data.jobId) {
+        const { data: job } = await supabase.from("product_image_jobs").select("batch_id").eq("id", parsed.data.jobId).maybeSingle();
+        if (job?.batch_id) {
+          await supabase.rpc("increment_product_image_batch_rejected" as never, { p_batch_id: job.batch_id } as never);
+        }
+      }
       return NextResponse.json({ data: { rejected: true } });
     }
 
-    const { data: job, error: jobError } = await supabase.from("product_image_jobs").select("id,product_id,candidate_url,storage_path,alt_text,status").eq("id", parsed.data.jobId).maybeSingle();
+    const { data: job, error: jobError } = await supabase
+      .from("product_image_jobs")
+      .select("id,product_id,candidate_url,storage_path,alt_text,status,content_hash,source,source_url")
+      .eq("id", parsed.data.jobId)
+      .maybeSingle();
     if (jobError || !job || job.status !== "PENDING_APPROVAL" || (!job.candidate_url && !job.storage_path)) {
       return NextResponse.json({ error: "This job has no verified candidate image ready for approval." }, { status: 409 });
     }
@@ -188,6 +235,12 @@ export async function POST(request: Request) {
           alt_text: job.alt_text,
           sort_order: nextSortOrder,
           is_primary: false,
+          approval_status: "approved",
+          approved_at: new Date().toISOString(),
+          approved_by: actorId,
+          content_hash: job.content_hash,
+          source: job.source,
+          source_url: job.source_url,
           created_at: new Date().toISOString(),
         });
       } else {
@@ -195,6 +248,12 @@ export async function POST(request: Request) {
       }
     }
     await supabase.from("product_image_jobs").update({ status: "COMPLETED", approved_by: actorId, approved_at: new Date().toISOString() }).eq("id", job.id);
+    if (job.id) {
+      const { data: approvedJob } = await supabase.from("product_image_jobs").select("batch_id").eq("id", job.id).maybeSingle();
+      if (approvedJob?.batch_id) {
+        await supabase.rpc("increment_product_image_batch_approved" as never, { p_batch_id: approvedJob.batch_id } as never);
+      }
+    }
     return NextResponse.json({ data: { approved: true } });
   } catch {
     return NextResponse.json({ error: "The image studio action could not be completed." }, { status: 503 });

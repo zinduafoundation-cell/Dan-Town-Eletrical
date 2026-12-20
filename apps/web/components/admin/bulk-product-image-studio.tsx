@@ -58,6 +58,8 @@ export function BulkProductImageStudio() {
   const [busy, setBusy] = useState(false);
   const [uploadingProductId, setUploadingProductId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+  const [brokenCheck, setBrokenCheck] = useState<{ checked: number; broken: Array<{ id: string; productId: string; imageUrl: string }> } | null>(null);
+  const [candidateUrls, setCandidateUrls] = useState<Record<string, string>>({});
 
   async function load() {
     const response = await fetch("/api/admin/product-images", { cache: "no-store" });
@@ -128,6 +130,57 @@ export function BulkProductImageStudio() {
     }
   }
 
+  async function addCandidateUrl(productId: string) {
+    const sourceUrl = candidateUrls[productId]?.trim();
+    if (!sourceUrl) {
+      setMessage("Enter an HTTPS candidate image URL.");
+      return;
+    }
+    setBusy(true);
+    setUploadingProductId(productId);
+    setMessage("");
+    try {
+      const response = await fetch(`/api/admin/product-images/candidate/${productId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sourceUrl }),
+      });
+      const result = await response.json() as { data?: unknown; error?: string };
+      if (!response.ok) throw new Error(result.error ?? "Candidate URL could not be verified.");
+      setCandidateUrls((current) => ({ ...current, [productId]: "" }));
+      setMessage("Candidate URL verified and waiting for administrator approval.");
+      await load();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Candidate URL could not be verified.");
+    } finally {
+      setUploadingProductId(null);
+      setBusy(false);
+    }
+  }
+
+  async function checkBroken() {
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/admin/product-images", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "check_broken", limit: 50 }),
+      });
+      const result = await response.json() as {
+        data?: { checked: number; broken: Array<{ id: string; productId: string; imageUrl: string }> };
+        error?: string;
+      };
+      if (!response.ok || !result.data) throw new Error(result.error ?? "Broken URL check failed.");
+      setBrokenCheck(result.data);
+      setMessage(`Checked ${result.data.checked} image URLs; ${result.data.broken.length} broken or inaccessible.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Broken URL check failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const activeBatch = data?.batches.find((batch) => batch.status === "RUNNING" || batch.status === "PAUSED") ?? null;
 
   return (
@@ -149,6 +202,12 @@ export function BulkProductImageStudio() {
         <article><span><Upload size={18} /></span><div><small>Two or more</small><strong>{data?.totals.multipleImages.toLocaleString() ?? "—"}</strong></div></article>
         <article><span><X size={18} /></span><div><small>Duplicate URLs</small><strong>{data?.totals.duplicateUrls.toLocaleString() ?? "—"}</strong></div></article>
       </div>
+      <button type="button" className="button button-secondary" disabled={busy} onClick={() => void checkBroken()}>
+        <RefreshCw size={15} /> Check 50 image URLs
+      </button>
+      {brokenCheck && <p className="image-studio-message" role="status">
+        URL check: {brokenCheck.checked} checked, {brokenCheck.broken.length} inaccessible.
+      </p>}
 
       <section className="image-studio-batch">
         <div>
@@ -181,6 +240,16 @@ export function BulkProductImageStudio() {
               <small>{product.manufacturerPartNumber ? `Model ${product.manufacturerPartNumber}` : product.slug}</small>
               <div className="image-studio-card-status"><span>{product.imageCount} image{product.imageCount === 1 ? "" : "s"}</span>{product.duplicateUrlCount > 0 && <strong>Duplicate URL</strong>}</div>
               <label className="image-studio-upload"><Upload size={15} />{uploadingProductId === product.id ? "Uploading…" : "Upload verified candidate"}<input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; void uploadCandidate(product.id, file); }} /></label>
+              <div className="image-studio-url-candidate">
+                <input
+                  aria-label={`Candidate HTTPS image URL for ${product.name}`}
+                  disabled={busy}
+                  value={candidateUrls[product.id] ?? ""}
+                  onChange={(event) => setCandidateUrls((current) => ({ ...current, [product.id]: event.target.value }))}
+                  placeholder="Official HTTPS candidate URL"
+                />
+                <button type="button" className="button button-secondary" disabled={busy} onClick={() => void addCandidateUrl(product.id)}>Verify URL</button>
+              </div>
             </div>
           </article>
         ))}

@@ -39,15 +39,46 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   const { productId } = await params;
   if (!productIdSchema.safeParse(productId).success) return NextResponse.json({ error: "A valid product is required." }, { status: 400 });
 
-  const form = await request.formData();
-  const file = form.get("file");
-  if (!(file instanceof File) || file.size === 0) return NextResponse.json({ error: "Choose a candidate image." }, { status: 400 });
-  if (file.size > maxFileSize) return NextResponse.json({ error: "Choose an image smaller than 6 MB." }, { status: 413 });
+  let fileBytes: Uint8Array;
+  let fileMimeType: string;
+  let sourceUrl: string | null = null;
+  if (request.headers.get("content-type")?.includes("application/json")) {
+    let body: unknown;
+    try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid candidate URL request." }, { status: 400 }); }
+    if (!body || typeof body !== "object" || !("sourceUrl" in body) || typeof body.sourceUrl !== "string") {
+      return NextResponse.json({ error: "A candidate HTTPS image URL is required." }, { status: 400 });
+    }
+    sourceUrl = body.sourceUrl.trim();
+    let candidateUrl: URL;
+    try { candidateUrl = new URL(sourceUrl); } catch { return NextResponse.json({ error: "Use a valid HTTPS image URL." }, { status: 400 }); }
+    if (candidateUrl.protocol !== "https:" || candidateUrl.hostname === "localhost" || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)/.test(candidateUrl.hostname)) {
+      return NextResponse.json({ error: "Use a public HTTPS image URL." }, { status: 400 });
+    }
+    let upstream: Response;
+    try {
+      upstream = await fetch(candidateUrl, { redirect: "follow", signal: AbortSignal.timeout(10000), cache: "no-store" });
+    } catch {
+      return NextResponse.json({ error: "The candidate URL could not be reached." }, { status: 422 });
+    }
+    if (!upstream.ok) return NextResponse.json({ error: "The candidate URL returned an unavailable image." }, { status: 422 });
+    fileMimeType = upstream.headers.get("content-type")?.split(";")[0].trim().toLowerCase() ?? "";
+    if (!Object.prototype.hasOwnProperty.call(imageTypes, fileMimeType)) return NextResponse.json({ error: "The URL must return a JPG, PNG, or WEBP image." }, { status: 415 });
+    const downloaded = new Uint8Array(await upstream.arrayBuffer());
+    if (downloaded.byteLength === 0) return NextResponse.json({ error: "The candidate image is empty." }, { status: 415 });
+    if (downloaded.byteLength > maxFileSize) return NextResponse.json({ error: "Choose an image smaller than 6 MB." }, { status: 413 });
+    fileBytes = downloaded;
+  } else {
+    const form = await request.formData();
+    const file = form.get("file");
+    if (!(file instanceof File) || file.size === 0) return NextResponse.json({ error: "Choose a candidate image." }, { status: 400 });
+    if (file.size > maxFileSize) return NextResponse.json({ error: "Choose an image smaller than 6 MB." }, { status: 413 });
+    fileMimeType = file.type;
+    fileBytes = new Uint8Array(await file.arrayBuffer());
+  }
 
-  const imageType = Object.entries(imageTypes).find(([mimeType]) => mimeType === file.type)?.[1];
+  const imageType = Object.entries(imageTypes).find(([mimeType]) => mimeType === fileMimeType)?.[1];
   if (!imageType) return NextResponse.json({ error: "Use a JPG, PNG, or WEBP image." }, { status: 415 });
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  if (!imageType.signature(bytes)) return NextResponse.json({ error: "The image content does not match its file type." }, { status: 415 });
+  if (!imageType.signature(fileBytes)) return NextResponse.json({ error: "The image content does not match its file type." }, { status: 415 });
 
   try {
     const supabase = createSupabaseServiceClient();
@@ -59,18 +90,26 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     if (!product) return NextResponse.json({ error: "Product not found." }, { status: 404 });
 
     await ensureBucket(supabase);
-    const hashBuffer = await crypto.subtle.digest("SHA-256", bytes);
+    const digestInput = new Uint8Array(fileBytes).buffer;
+    const hashBuffer = await crypto.subtle.digest("SHA-256", digestInput);
     const contentHash = [...new Uint8Array(hashBuffer)].map((value) => value.toString(16).padStart(2, "0")).join("");
 
     const { data: duplicateByProduct } = await supabase
       .from("product_image_jobs")
       .select("id")
-      .eq("product_id", productId)
       .eq("content_hash", contentHash)
       .in("status", ["QUEUED", "DISCOVERING", "PENDING_APPROVAL", "APPROVED", "UPLOADING"])
       .limit(1)
       .maybeSingle();
-    if (duplicateByProduct) return NextResponse.json({ error: "This exact image candidate is already queued or approved for this product." }, { status: 409 });
+    if (duplicateByProduct) return NextResponse.json({ error: "This exact image candidate is already queued or approved in the image studio." }, { status: 409 });
+
+    const { data: existingHash } = await supabase
+      .from("product_images")
+      .select("id")
+      .eq("content_hash", contentHash)
+      .limit(1)
+      .maybeSingle();
+    if (existingHash) return NextResponse.json({ error: "This exact image is already linked to an approved product." }, { status: 409 });
 
     const { data: job, error: jobLookupError } = await supabase
       .from("product_image_jobs")
@@ -94,8 +133,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     }
 
     const storagePath = `product-image-candidates/${productId}/${jobId}.${imageType.extension}`;
-    const { error: uploadError } = await supabase.storage.from(bucketName).upload(storagePath, bytes, {
-      contentType: file.type,
+    const { error: uploadError } = await supabase.storage.from(bucketName).upload(storagePath, fileBytes, {
+      contentType: fileMimeType,
       cacheControl: "300",
       upsert: false,
     });
@@ -108,8 +147,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       .from("product_image_jobs")
       .update({
         status: duplicateImageUrl ? "REJECTED" : "PENDING_APPROVAL",
-        source: "administrator-upload",
-        source_url: candidateUrl,
+        source: sourceUrl ? "verified-url" : "administrator-upload",
+        source_url: sourceUrl ?? candidateUrl,
         candidate_url: candidateUrl,
         thumbnail_url: candidateUrl,
         storage_path: storagePath,
@@ -124,6 +163,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
 
     return NextResponse.json({ data: { jobId, candidateUrl, duplicateImageUrl, status: duplicateImageUrl ? "REJECTED" : "PENDING_APPROVAL" } }, { status: 201 });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Candidate image could not be uploaded." }, { status: 503 });
+    console.error("Candidate image could not be uploaded.");
+    return NextResponse.json({ error: "Candidate image could not be uploaded." }, { status: 503 });
   }
 }

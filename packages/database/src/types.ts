@@ -119,6 +119,8 @@ export type Database = {
       claim_customer_push_test_slot: { Args: { target_user_id: string }; Returns: boolean };
       request_postgrest_schema_reload: { Args: Record<string, never>; Returns: boolean };
       enqueue_missing_product_images: { Args: { p_limit?: number }; Returns: number };
+      increment_product_image_batch_approved: { Args: { p_batch_id: string }; Returns: boolean };
+      increment_product_image_batch_rejected: { Args: { p_batch_id: string }; Returns: boolean };
     };
     Enums: { order_status: OrderStatus; payment_status: PaymentStatus; inventory_movement_type: InventoryMovementType };
     CompositeTypes: { [key: string]: never };
@@ -228,9 +230,23 @@ export type ProductImage = {
   alt_text: string | null;
   sort_order: number;
   is_primary: boolean;
+  approval_status: "pending" | "approved" | "rejected";
+  approved_by: string | null;
+  approved_at: string | null;
+  content_hash: string | null;
+  source: string | null;
+  source_url: string | null;
   created_at: string;
 };
-export type ProductImageInsert = Omit<ProductImage, "id"> & { id?: string };
+export type ProductImageInsert = Omit<ProductImage, "id" | "approval_status" | "approved_by" | "approved_at" | "content_hash" | "source" | "source_url"> & {
+  id?: string;
+  approval_status?: "pending" | "approved" | "rejected";
+  approved_by?: string | null;
+  approved_at?: string | null;
+  content_hash?: string | null;
+  source?: string | null;
+  source_url?: string | null;
+};
 export type ProductVariant = {
   id: string;
   product_id: string;
