@@ -16,7 +16,7 @@ import { CustomerNotificationBell } from "@/components/account/customer-notifica
 import type { CatalogProduct } from "@dantown/database";
 import { SearchForm } from "@/components/search-form";
 import { PublicGuidance } from "@/components/public-guidance";
-import { WelcomeEntry } from "@/components/welcome-entry";
+import { DantownOpeningExperience } from "@/components/dantown-opening-experience";
 import { FloatingSupportHub } from "@/components/floating-support-hub";
 import { defaultAccountLinks, storefrontPrimaryLinks } from "./account-navigation";
 import { ProductCardImage } from "@/components/product-card-image";
@@ -173,7 +173,7 @@ export function StorefrontShell({
 
       {children}
 
-      <WelcomeEntry />
+      <DantownOpeningExperience />
       <FloatingSupportHub />
       <DanTAI />
       <PublicGuidance showLauncher={false} />

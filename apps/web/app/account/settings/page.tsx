@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, Settings } from "lucide-react";
+import { ArrowLeft, PlayCircle, Settings } from "lucide-react";
 import { StorefrontShell } from "@/components/storefront";
 import { CustomerNotificationSettings } from "@/components/account/customer-notification-settings";
 import { requireAuthenticated } from "../../../lib/auth/server";
@@ -17,6 +17,7 @@ export default async function SettingsPage() {
           <p className="eyebrow">My Dantown Hub</p>
           <h1>Account preferences</h1>
           <p>Choose how operational updates reach you.</p>
+          <Link className="text-link" href="/account/settings?intro=1"><PlayCircle size={16} /> Replay the Dantown introduction</Link>
         </section>
         <CustomerNotificationSettings />
       </main>

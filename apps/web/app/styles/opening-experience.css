@@ -1,0 +1,146 @@
+:root {
+  --dantown-navy: #071526;
+  --dantown-blue-deep: #0b1c30;
+  --dantown-cobalt: #0251b0;
+  --dantown-volt: #d1ff42;
+  --dantown-secondary-text: #a9b8c9;
+}
+
+.dantown-opening {
+  align-items: center;
+  background: #071526;
+  color: #fff;
+  display: grid;
+  inset: 0;
+  justify-items: center;
+  isolation: isolate;
+  min-height: 100dvh;
+  padding: max(18px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  position: fixed;
+  z-index: 7000;
+}
+
+.dantown-splash::before,
+.dantown-splash::after {
+  border-radius: 50%;
+  content: "";
+  filter: blur(26px);
+  pointer-events: none;
+  position: absolute;
+}
+
+.dantown-splash::before { background: rgba(2, 81, 176, .5); height: min(56vw, 560px); left: -16vw; top: -17vw; width: min(56vw, 560px); }
+.dantown-splash::after { background: rgba(209, 255, 66, .13); bottom: -14vw; height: min(46vw, 440px); right: -10vw; width: min(46vw, 440px); }
+
+.dantown-splash-grid {
+  background-image: linear-gradient(rgba(209, 255, 66, .08) 1px, transparent 1px), linear-gradient(90deg, rgba(209, 255, 66, .08) 1px, transparent 1px);
+  background-size: 42px 42px;
+  inset: 0;
+  mask-image: radial-gradient(circle at center, #000, transparent 70%);
+  opacity: .55;
+  pointer-events: none;
+  position: absolute;
+}
+
+.dantown-opening-dismiss,
+.dantown-onboarding-skip,
+.dantown-onboarding-back,
+.dantown-onboarding-next { align-items: center; border: 0; cursor: pointer; display: inline-flex; font: inherit; gap: 8px; justify-content: center; }
+
+.dantown-opening-dismiss { background: transparent; color: var(--dantown-secondary-text); font-size: 12px; min-height: 42px; padding: 8px; position: absolute; right: max(20px, env(safe-area-inset-right)); top: max(18px, env(safe-area-inset-top)); }
+.dantown-opening-dismiss:hover { color: #fff; }
+
+.dantown-splash-content { align-items: center; display: grid; justify-items: center; max-width: 480px; position: relative; text-align: center; z-index: 1; }
+.dantown-splash-orbit { animation: dantown-orbit-pulse 1.3s ease-out both; border: 1px solid rgba(209, 255, 66, .58); border-radius: 50%; height: 150px; position: absolute; width: 150px; }
+.dantown-splash-orbit::before,
+.dantown-splash-orbit::after,
+.dantown-splash-orbit span { background: var(--dantown-volt); border-radius: 50%; box-shadow: 0 0 18px 3px rgba(209, 255, 66, .7); content: ""; height: 6px; position: absolute; width: 6px; }
+.dantown-splash-orbit::before { left: 17px; top: 21px; }
+.dantown-splash-orbit::after { bottom: 19px; right: 18px; }
+.dantown-splash-orbit span { right: -3px; top: 50%; }
+.dantown-splash-logo { animation: dantown-logo-enter .62s cubic-bezier(.2, .8, .2, 1) both; border-radius: 24px; box-shadow: 0 18px 44px rgba(0, 0, 0, .34), 0 0 0 10px rgba(255, 255, 255, .04); }
+.dantown-splash-content > p { animation: dantown-copy-enter .46s ease-out .26s both; color: var(--dantown-volt); font-size: 11px; font-weight: 800; letter-spacing: .18em; margin: 32px 0 12px; }
+.dantown-splash-content > strong { animation: dantown-copy-enter .46s ease-out .38s both; font-size: clamp(22px, 4vw, 34px); letter-spacing: -.04em; line-height: 1.12; }
+.dantown-splash-line { align-items: center; animation: dantown-copy-enter .46s ease-out .52s both; color: var(--dantown-secondary-text); display: flex; font-size: 12px; gap: 7px; margin-top: 20px; }
+.dantown-splash-line svg { color: var(--dantown-volt); }
+
+.dantown-onboarding { background: linear-gradient(145deg, #071526, #0b1c30); }
+.dantown-onboarding-card { background: #fff; border: 1px solid rgba(255, 255, 255, .18); border-radius: 28px; box-shadow: 0 28px 80px rgba(0, 0, 0, .38); color: #071526; display: grid; grid-template-columns: minmax(280px, .9fr) minmax(360px, 1.1fr); max-width: 1000px; min-height: min(640px, calc(100dvh - 40px)); overflow: hidden; position: relative; width: 100%; }
+.dantown-onboarding-skip { background: rgba(7, 21, 38, .75); border: 1px solid rgba(255, 255, 255, .22); border-radius: 999px; color: #fff; font-size: 12px; min-height: 38px; padding: 0 13px; position: absolute; right: 20px; top: 20px; z-index: 3; }
+.dantown-onboarding-skip:hover { background: #071526; }
+.dantown-onboarding-visual { background: #0b1c30; min-height: 100%; overflow: hidden; position: relative; }
+.dantown-onboarding-visual img { object-fit: cover; }
+.dantown-onboarding-visual-overlay { background: linear-gradient(180deg, rgba(7, 21, 38, .2), rgba(7, 21, 38, .94)); inset: 0; position: absolute; }
+.dantown-onboarding-visual-mark { align-items: center; background: var(--dantown-volt); border-radius: 16px; color: #071526; display: inline-flex; height: 48px; justify-content: center; left: 28px; position: absolute; top: 28px; width: 48px; }
+.dantown-onboarding-visual-copy { bottom: 32px; color: #fff; font-size: 20px; font-weight: 900; left: 30px; letter-spacing: -.04em; line-height: .9; position: absolute; }
+.dantown-onboarding-content { align-content: center; display: grid; justify-items: start; padding: clamp(36px, 6vw, 72px); }
+.dantown-onboarding-kicker { color: #0251b0; font-size: 11px; font-weight: 800; letter-spacing: .14em; margin: 0 0 14px; text-transform: uppercase; }
+.dantown-onboarding-content h1 { font-size: clamp(32px, 4vw, 52px); letter-spacing: -.06em; line-height: .98; margin: 0; max-width: 540px; }
+.dantown-onboarding-copy { color: #526174; font-size: 15px; line-height: 1.65; margin: 22px 0; max-width: 500px; }
+.dantown-onboarding-highlights { display: grid; gap: 9px; list-style: none; margin: 0; padding: 0; }
+.dantown-onboarding-highlights li { align-items: center; color: #334b65; display: flex; font-size: 13px; font-weight: 700; gap: 8px; }
+.dantown-onboarding-highlights svg { color: #0251b0; }
+.dantown-onboarding-footer { align-items: center; display: flex; gap: 20px; justify-content: space-between; margin-top: 42px; width: 100%; }
+.dantown-onboarding-progress { display: flex; gap: 6px; }
+.dantown-onboarding-progress span { background: #dbe3ec; border-radius: 8px; height: 5px; transition: width .2s ease, background-color .2s ease; width: 20px; }
+.dantown-onboarding-progress span.is-active { background: #0251b0; width: 38px; }
+.dantown-onboarding-actions { align-items: center; display: flex; gap: 10px; }
+.dantown-onboarding-back { background: transparent; color: #526174; font-size: 13px; min-height: 44px; padding: 0 6px; }
+.dantown-onboarding-back:hover { color: #071526; }
+.dantown-onboarding-next { background: #0251b0; border-radius: 12px; color: #fff; font-size: 13px; font-weight: 800; min-height: 46px; padding: 0 16px; }
+.dantown-onboarding-next:hover { background: #0b1c30; }
+
+/* The account sidebar becomes a drawer on small screens; preserve clearance for the
+   fixed storefront navigation and keep every card inside a predictable grid. */
+.store-shell .account-hub { padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }
+.store-shell .account-hub-stat { min-width: 0; }
+.store-shell .account-hub-stat small,
+.store-shell .account-hub-stat strong { overflow-wrap: anywhere; }
+
+@media (max-width: 640px) {
+  .store-shell .account-hub { padding: 24px 14px calc(112px + env(safe-area-inset-bottom, 0px)); }
+  .store-shell .account-hub-heading { align-items: stretch; flex-direction: column; gap: 14px; margin-bottom: 20px; padding-left: 54px; }
+  .store-shell .account-hub-heading .button { justify-content: center; min-height: 46px; }
+  .store-shell .account-hub-content { gap: 16px; }
+  .store-shell .account-hub-welcome { gap: 14px; padding: 20px; }
+  .store-shell .account-hub-welcome > svg { flex: 0 0 auto; height: 30px; width: 30px; }
+  .store-shell .account-hub-welcome h2 { font-size: 24px; line-height: 1.05; }
+  .store-shell .account-hub-stats { gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .store-shell .account-hub-stat { min-height: 124px; padding: 14px; }
+  .store-shell .account-hub-stat small { font-size: 10px; line-height: 1.25; }
+  .store-shell .account-hub-stat strong { font-size: 21px; }
+  .store-shell .account-hub-section { min-width: 0; overflow: hidden; padding: 18px; }
+  .store-shell .account-section-heading { align-items: flex-start; gap: 12px; }
+  .store-shell .account-order-row { align-items: flex-start; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+  .store-shell .account-order-row > div:last-child { text-align: left; }
+  .store-shell .account-quick-actions { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 380px) {
+  .store-shell .account-hub-heading h1 { font-size: 30px; }
+  .store-shell .account-hub-stat { min-height: 116px; padding: 12px; }
+  .store-shell .account-hub-stat strong { font-size: 19px; }
+}
+
+@media (max-width: 760px) {
+  .dantown-onboarding { align-items: end; padding: 0; }
+  .dantown-onboarding-card { border-radius: 24px 24px 0 0; display: block; min-height: 0; max-height: 100dvh; overflow-y: auto; }
+  .dantown-onboarding-visual { height: min(31dvh, 250px); min-height: 190px; }
+  .dantown-onboarding-visual-mark { left: 20px; top: 20px; }
+  .dantown-onboarding-visual-copy { bottom: 21px; left: 22px; }
+  .dantown-onboarding-skip { right: 14px; top: 14px; }
+  .dantown-onboarding-content { padding: 28px 22px max(28px, env(safe-area-inset-bottom)); }
+  .dantown-onboarding-content h1 { font-size: clamp(30px, 9vw, 42px); }
+  .dantown-onboarding-copy { margin: 15px 0 18px; }
+  .dantown-onboarding-footer { align-items: flex-start; flex-direction: column; gap: 22px; margin-top: 28px; }
+  .dantown-onboarding-actions { justify-content: space-between; width: 100%; }
+  .dantown-onboarding-next { flex: 1; }
+}
+
+@keyframes dantown-logo-enter { from { opacity: 0; transform: scale(.72) rotate(-7deg); } to { opacity: 1; transform: scale(1) rotate(0); } }
+@keyframes dantown-copy-enter { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes dantown-orbit-pulse { from { opacity: 0; transform: scale(.7); } 65% { opacity: 1; } to { opacity: .7; transform: scale(1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .dantown-opening *, .dantown-opening *::before, .dantown-opening *::after { animation-duration: .01ms !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
+}

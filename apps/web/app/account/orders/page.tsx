@@ -1,8 +1,8 @@
 import { requireAuthenticated } from "../../../lib/auth/server";
 import { createSupabaseServerClient } from "../../../lib/supabase/server";
-import { PortalShell } from "../../portal-shell";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, Package } from "lucide-react";
+import { StorefrontShell } from "@/components/storefront";
 
 export const dynamic = "force-dynamic";
 
@@ -31,22 +31,18 @@ export default async function AccountOrdersPage() {
   const orders = ordersResult.data ?? [];
 
   return (
-    <PortalShell
-      title="Your orders."
-      description="Track purchases and payment status."
-      roles={context.roles}
-      permissions={context.permissions}
-      links={[
-        { label: "Overview", href: "/account" },
-        { label: "Orders", href: "/account/orders" },
-        { label: "Quotes", href: "/account/quotes" },
-        { label: "Wishlist", href: "/account/wishlist" },
-      ]}
-    >
-      <div className="content-panel">
+    <StorefrontShell>
+      <main className="page-shell account-subpage">
+        <Link className="back-link" href="/account"><ArrowLeft size={17} /> Back to My Dantown Hub</Link>
+        <section className="account-subpage-card account-data-card">
+          <span className="account-subpage-icon"><Package size={26} /></span>
+          <p className="eyebrow">My Dantown Hub</p>
+          <h1>My purchases</h1>
+          <p>Track your orders, payment status, and delivery progress in one place.</p>
         {orders.length ? (
-          orders.map((order) => (
-            <article className="portal-list-row" key={order.id}>
+          <div className="account-detail-grid" style={{ marginTop: 20 }}>
+          {orders.map((order) => (
+            <article className="account-address-card" key={order.id}>
               <div>
                 <strong>{order.order_number}</strong>
                 <small>{new Date(order.created_at).toLocaleDateString()}</small>
@@ -59,11 +55,13 @@ export default async function AccountOrdersPage() {
               </div>
               <Link className="text-link" href={`/account/orders/${order.id}`}>View details <ArrowRight size={14} /></Link>
             </article>
-          ))
+          ))}
+          </div>
         ) : (
-          <p>No orders yet.</p>
+          <div className="empty-state"><h2>No purchases yet.</h2><p>When you place an order, its status and payment details will appear here.</p><Link className="button button-primary" href="/shop">Shop products <ArrowRight size={16} /></Link></div>
         )}
-      </div>
-    </PortalShell>
+        </section>
+      </main>
+    </StorefrontShell>
   );
 }
