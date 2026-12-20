@@ -22,7 +22,7 @@
     "@vercel/speed-insights": "^2.0.0",
     "framer-motion": "latest",
     "lucide-react": "latest",
-    "next": "16.4.3",
+    "next": "^16.5.3",
     "react": "latest",
     "react-dom": "latest",
     "read-excel-file": "9.3.13",
@@ -36,7 +36,7 @@
     "@types/react": "latest",
     "@types/react-dom": "latest",
     "eslint": "latest",
-    "eslint-config-next": "16.4.3",
+    "eslint-config-next": "^16.5.3",
     "tailwindcss": "latest",
     "typescript": "latest",
     "vitest": "4.1.12"

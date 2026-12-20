@@ -58,16 +58,16 @@ export default async function AccountPage() {
         .maybeSingle()
   ]);
   if (profileResult.error) {
-    throw new Error(`Unable to load your profile from Supabase: ${profileResult.error.message}`);
+    console.error("Unable to load account profile:", profileResult.error);
   }
   if (customerResult.error) {
-    throw new Error(`Unable to load your customer record from Supabase: ${customerResult.error.message}`);
+    console.error("Unable to load account customer record:", customerResult.error);
   }
   if (wishlistResult.error) {
-    throw new Error(`Unable to load your saved products from Supabase: ${wishlistResult.error.message}`);
+    console.error("Unable to load account wishlist:", wishlistResult.error);
   }
-  const profileData = profileResult.data;
-  const customerData = customerResult.data;
+  const profileData = profileResult.error ? null : profileResult.data;
+  const customerData = customerResult.error ? null : customerResult.data;
   const wishlist = wishlistResult.data;
 
   const customer = customerData ?? {
@@ -79,10 +79,15 @@ export default async function AccountPage() {
     status: null
   };
   const profile = profileData ?? { full_name: "", phone: null, status: null };
-  const canOpenBusinessCenter = await hasBusinessCenterAccess(
-    context.userId,
-    user?.email ?? customer.email
-  );
+  let canOpenBusinessCenter = false;
+  try {
+    canOpenBusinessCenter = await hasBusinessCenterAccess(
+      context.userId,
+      user?.email ?? customer.email
+    );
+  } catch (error) {
+    console.error("Unable to verify account workspace access:", error);
+  }
 
   const [orderCountResult, quoteCountResult, recentOrdersResult] = customer.id
     ? await Promise.all([
@@ -107,13 +112,13 @@ export default async function AccountPage() {
         { data: [], error: null }
       ];
   if (orderCountResult.error) {
-    throw new Error(`Unable to load your order count from Supabase: ${orderCountResult.error.message}`);
+    console.error("Unable to load account order count:", orderCountResult.error);
   }
   if (quoteCountResult.error) {
-    throw new Error(`Unable to load your quotation count from Supabase: ${quoteCountResult.error.message}`);
+    console.error("Unable to load account quotation count:", quoteCountResult.error);
   }
   if (recentOrdersResult.error) {
-    throw new Error(`Unable to load your recent orders from Supabase: ${recentOrdersResult.error.message}`);
+    console.error("Unable to load recent account orders:", recentOrdersResult.error);
   }
   const orderCount = orderCountResult.count ?? 0;
   const quoteCount = quoteCountResult.count ?? 0;
@@ -133,12 +138,17 @@ export default async function AccountPage() {
         .select("product_id", { count: "exact", head: true })
         .eq("wishlist_id", wishlist.id)).count ?? 0
     : 0;
-  const recommendations = await getCatalogProducts(createSupabaseServiceClient(), {
-    sort: "featured",
-    page: 1,
-    pageSize: 3,
-    allowFallback: false
-  });
+  let recommendations: Awaited<ReturnType<typeof getCatalogProducts>> = [];
+  try {
+    recommendations = await getCatalogProducts(createSupabaseServiceClient(), {
+      sort: "featured",
+      page: 1,
+      pageSize: 3,
+      allowFallback: false
+    });
+  } catch (error) {
+    console.error("Unable to load account recommendations:", error);
+  }
   const accountIcons: Record<string, string> = {
     Overview: "LayoutDashboard",
     "My Profile": "UserRound",

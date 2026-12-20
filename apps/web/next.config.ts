@@ -9,6 +9,7 @@ const nextConfig: NextConfig = {
   ],
   experimental: {
     cpus: 2,
+    agentUpgrade: "security",
   },
 };
 

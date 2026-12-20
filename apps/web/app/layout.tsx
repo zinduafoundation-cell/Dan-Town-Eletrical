@@ -6,7 +6,7 @@ import { PWARegister } from "@/components/pwa-register";
 import { CentreAppGuard } from "@/components/centre/centre-app-guard";
 import { HistoryNavigation } from "@/components/history-navigation";
 import { ReceiptEffect } from "@/components/pos/receipt-effect";
-import { ChristmasCampaignModal } from "@/components/christmas-campaign-modal";
+import { resolveActiveEventTheme } from "@/lib/global-event-theme";
 import "./globals.css";
 import "./styles/centre-app.css";
 import "./auth.css";
@@ -16,6 +16,7 @@ import "./styles/pos.css";
 import "./styles/account.css";
 import "./styles/navigation-sidebar.css";
 import "./styles/fixes.css";
+import "./styles/event-experience.css";
 
 export const metadata: Metadata = {
 	title: {
@@ -26,14 +27,14 @@ export const metadata: Metadata = {
 	manifest: "/manifest.json",
 };
 
-export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+	const theme = await resolveActiveEventTheme();
 	return (
 		<html lang="en" data-scroll-behavior="smooth">
 			<body>
 				<PWARegister />
 				<CentreAppGuard />
-				<Providers>
-					<ChristmasCampaignModal />
+				<Providers theme={theme}>
 					{children}
 					<HistoryNavigation />
 					<ReceiptEffect />

@@ -77,6 +77,7 @@ export default async function AdminPage() {
   const links: Array<{ label: string; href: string; permission?: Permission; roles?: UserRole[] }> = [
     { label: "Overview", href: "/admin" },
     { label: "Catalog manager", href: "/admin/catalog", permission: "products.update" as const },
+    { label: "Event Experience", href: "/admin/event-experience", permission: "settings.manage" as const },
     { label: "Products", href: "/admin/catalog", permission: "products.update" as const },
     { label: "Inventory", href: "/admin/inventory", permission: "inventory.read" as const },
     { label: "Suppliers", href: "/admin/suppliers", permission: "products.read" as const },

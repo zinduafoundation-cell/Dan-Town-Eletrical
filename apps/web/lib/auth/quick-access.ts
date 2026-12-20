@@ -18,7 +18,7 @@ function secret() {
 }
 
 export function isPinConfigured() {
-  return Boolean(process.env.DANTOWN_QUICK_ACCESS_PIN_HASH);
+  return Boolean(process.env.DANTOWN_QUICK_ACCESS_PIN_HASH || process.env.DANTOWN_QUICK_ACCESS_PASSWORD);
 }
 
 /** The secondary lock is on when a PIN is configured, or when DANTOWN_BIOMETRIC_GATE=on (fingerprint/face only). */
@@ -53,7 +53,18 @@ export async function verifyQuickAccessPin(userId: string, pin: string) {
   const now = Date.now();
   const current = failures.get(userId);
   if (current && current.resetAt > now && current.count >= MAX_FAILURES) return { ok: false as const, locked: true };
-  if (!/^\d{4,12}$/.test(pin)) return registerFailure(userId);
+  if (pin.length < 8 || pin.length > 128) return registerFailure(userId);
+
+  const directPassword = process.env.DANTOWN_QUICK_ACCESS_PASSWORD;
+  if (directPassword) {
+    const supplied = Buffer.from(pin);
+    const expected = Buffer.from(directPassword);
+    if (supplied.length === expected.length && timingSafeEqual(supplied, expected)) {
+      failures.delete(userId);
+      return { ok: true as const, locked: false };
+    }
+    return registerFailure(userId);
+  }
 
   const encoded = process.env.DANTOWN_QUICK_ACCESS_PIN_HASH ?? "";
   const [algorithm, saltHex, digestHex] = encoded.split("$");

@@ -8,7 +8,7 @@ import { isBskEmailAddress } from "@/lib/auth/server";
 
 export const CHALLENGE_COOKIE = "dantown-passkey-challenge";
 export const STEPUP_COOKIE = "dantown-biometric-stepup";
-const STEPUP_MINUTES = 5;
+const STEPUP_MINUTES = 30;
 const MAX_DEVICES_PER_PERSON = 5;
 
 export type PasskeyMode = "register" | "login" | "verify";

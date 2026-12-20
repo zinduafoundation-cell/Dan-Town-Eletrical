@@ -7,9 +7,7 @@ import { FormEvent, useState } from "react";
 import { createAuthClient } from "@dantown/auth";
 import { BiometricSignIn } from "@/components/auth/biometric-sign-in";
 
-const CENTRE_PATH = "/centre";
-
-export function CentreLoginForm() {
+export function CentreLoginForm({ next = "/centre" }: { next?: string }) {
   const router = useRouter();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -33,7 +31,7 @@ export function CentreLoginForm() {
       const { error: authError } = await createAuthClient().auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(CENTRE_PATH)}`,
+          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`,
           queryParams: { prompt: "select_account" },
         },
       });
@@ -67,7 +65,7 @@ export function CentreLoginForm() {
         return;
       }
 
-      router.replace(`/auth/complete?next=${encodeURIComponent(CENTRE_PATH)}`);
+      router.replace(`/auth/complete?next=${encodeURIComponent(next)}`);
     } catch (signInError) {
       console.error("CENTRE EMAIL SIGN-IN ERROR", signInError);
       setError("We could not complete sign-in. Check your connection and try again.");
@@ -105,7 +103,7 @@ export function CentreLoginForm() {
           <span className="google-mark" aria-hidden="true">G</span>
           {loading ? "Connecting..." : "Continue with Google"}
         </button>
-        <BiometricSignIn next={CENTRE_PATH} />
+        <BiometricSignIn next={next} />
 
         <div className="centre-login-divider"><span>or use staff email</span></div>
         <form className="centre-login-form" onSubmit={submit}>

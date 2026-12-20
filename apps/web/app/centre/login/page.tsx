@@ -3,16 +3,25 @@ import { redirect } from "next/navigation";
 import { CentreLoginForm } from "@/components/auth/centre-login-form";
 import { getAuthorizationContext } from "@/lib/auth/server";
 import { hasBusinessCenterAccess } from "@/lib/auth/business-center-access";
+import { isStaffDestination, safeNextPath } from "@/lib/auth/post-login";
 
 export const dynamic = "force-dynamic";
 
-export default async function CentreLoginPage() {
+export default async function CentreLoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string | string[] }>;
+}) {
+  const params = await searchParams;
+  const requestedNext = Array.isArray(params.next) ? params.next[0] : params.next;
+  const safeNext = safeNextPath(requestedNext);
+  const destination = safeNext && isStaffDestination(safeNext) ? safeNext : "/centre";
   const context = await getAuthorizationContext();
   const alreadyAuthorized = context
     ? await hasBusinessCenterAccess(context.userId)
     : false;
 
-  if (alreadyAuthorized) redirect("/centre");
+  if (alreadyAuthorized) redirect(destination);
 
   if (context) {
     return (
@@ -35,5 +44,5 @@ export default async function CentreLoginPage() {
     );
   }
 
-  return <CentreLoginForm />;
+  return <CentreLoginForm next={destination} />;
 }
