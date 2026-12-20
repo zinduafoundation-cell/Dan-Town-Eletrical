@@ -8,7 +8,7 @@ import styles from "./system-health-dashboard.module.css";
 type HealthRun = { id: string; trigger_source: string; scope: string; status: HealthState; check_count: number; issue_count: number; results: HealthCheck[]; duration_ms: number; created_at: string };
 type HealthIssue = { id: string; run_id: string; check_id: string; area: string; severity: "degraded" | "critical"; title: string; summary: string; status: "open" | "resolved" | "accepted"; repair_key: HealthCheck["repairKey"] | null; created_at: string; resolved_at: string | null };
 type RepairAttempt = { id: string; repair_key: string; status: string; error_summary: string | null; started_at: string; completed_at: string | null };
-type HealthData = { runs: HealthRun[]; issues: HealthIssue[]; repairs: RepairAttempt[]; alerts: Array<{ id: string; title: string; severity: string; acknowledged_at: string | null }> };
+type HealthData = { runs: HealthRun[]; issues: HealthIssue[]; repairs: RepairAttempt[]; alerts: Array<{ id: string; issue_id: string | null; title: string; summary: string; severity: "degraded" | "critical"; acknowledged_at: string | null }> };
 type LayoutCheck = { id: string; area: string; label: string; state: HealthState; summary: string; checkedAt: string; durationMs: number };
 
 const scopes = [
