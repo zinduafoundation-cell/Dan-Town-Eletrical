@@ -7,7 +7,11 @@ export const dynamic = "force-dynamic";
 
 const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("audit") }),
-  z.object({ action: z.literal("check_broken"), limit: z.number().int().min(1).max(100).default(50) }),
+  z.object({
+    action: z.literal("check_broken"),
+    limit: z.number().int().min(1).max(100).default(50),
+    cursor: z.string().uuid().optional(),
+  }),
   z.object({ action: z.literal("enqueue"), scope: z.enum(["missing", "one_image", "all_products"]).default("missing"), limit: z.number().int().min(1).max(100).default(100) }),
   z.object({ action: z.literal("pause_batch"), batchId: z.string().uuid() }),
   z.object({ action: z.literal("resume_batch"), batchId: z.string().uuid() }),
@@ -67,37 +71,39 @@ async function audit(supabase: ReturnType<typeof createSupabaseServiceClient>) {
   return { totals, products: auditProducts, jobs: jobs ?? [], batches: batches ?? [] };
 }
 
-async function checkBrokenUrls(supabase: ReturnType<typeof createSupabaseServiceClient>, limit: number) {
-  const { data: rows, error } = await supabase
+async function checkBrokenUrls(supabase: ReturnType<typeof createSupabaseServiceClient>, limit: number, cursor?: string) {
+  const imageQuery = supabase
     .from("product_images")
-    .select("id,product_id,image_url")
-    .order("sort_order", { ascending: true })
-    .limit(limit);
+    .select("id,product_id,image_url");
+  const filteredQuery = cursor ? imageQuery.gt("id", cursor) : imageQuery;
+  const { data: rows, error } = await filteredQuery.order("id", { ascending: true }).limit(limit);
   if (error) throw error;
   const broken: Array<{ id: string; productId: string; imageUrl: string }> = [];
-  const checked = await Promise.all((rows ?? []).map(async (row) => {
-    if (!/^https?:\/\//i.test(row.image_url)) {
-      broken.push({ id: row.id, productId: row.product_id, imageUrl: row.image_url });
-      return false;
-    }
-    try {
-      const response = await fetch(row.image_url, {
-        method: "HEAD",
-        redirect: "follow",
-        signal: AbortSignal.timeout(4000),
-        cache: "no-store",
-      });
-      if (!response.ok) {
+  const imageRows = rows ?? [];
+  for (let start = 0; start < imageRows.length; start += 10) {
+    await Promise.all(imageRows.slice(start, start + 10).map(async (row) => {
+      if (!/^https?:\/\//i.test(row.image_url)) {
         broken.push({ id: row.id, productId: row.product_id, imageUrl: row.image_url });
-        return false;
+        return;
       }
-      return true;
-    } catch {
-      broken.push({ id: row.id, productId: row.product_id, imageUrl: row.image_url });
-      return false;
-    }
-  }));
-  return { checked: checked.length, broken };
+      try {
+        const response = await fetch(row.image_url, {
+          method: "HEAD",
+          redirect: "follow",
+          signal: AbortSignal.timeout(4000),
+          cache: "no-store",
+        });
+        if (!response.ok) broken.push({ id: row.id, productId: row.product_id, imageUrl: row.image_url });
+      } catch {
+        broken.push({ id: row.id, productId: row.product_id, imageUrl: row.image_url });
+      }
+    }));
+  }
+  return {
+    checked: imageRows.length,
+    broken,
+    nextCursor: imageRows.length === limit ? imageRows[imageRows.length - 1]?.id ?? null : null,
+  };
 }
 
 export async function GET() {
@@ -127,7 +133,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ data: await audit(supabase) });
     }
     if (parsed.data.action === "check_broken") {
-      return NextResponse.json({ data: await checkBrokenUrls(supabase, parsed.data.limit) });
+      return NextResponse.json({ data: await checkBrokenUrls(supabase, parsed.data.limit, parsed.data.cursor) });
     }
 
     if (parsed.data.action === "enqueue") {

@@ -58,7 +58,7 @@ export function BulkProductImageStudio() {
   const [busy, setBusy] = useState(false);
   const [uploadingProductId, setUploadingProductId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
-  const [brokenCheck, setBrokenCheck] = useState<{ checked: number; broken: Array<{ id: string; productId: string; imageUrl: string }> } | null>(null);
+  const [brokenCheck, setBrokenCheck] = useState<{ checked: number; broken: Array<{ id: string; productId: string; imageUrl: string }>; nextCursor: string | null } | null>(null);
   const [candidateUrls, setCandidateUrls] = useState<Record<string, string>>({});
 
   async function load() {
@@ -161,21 +161,33 @@ export function BulkProductImageStudio() {
   async function checkBroken() {
     setBusy(true);
     setMessage("");
+    let cursor: string | null = null;
+    let hasMore = true;
+    let checked = 0;
+    let broken: Array<{ id: string; productId: string; imageUrl: string }> = [];
     try {
-      const response = await fetch("/api/admin/product-images", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "check_broken", limit: 50 }),
-      });
-      const result = await response.json() as {
-        data?: { checked: number; broken: Array<{ id: string; productId: string; imageUrl: string }> };
-        error?: string;
-      };
-      if (!response.ok || !result.data) throw new Error(result.error ?? "Broken URL check failed.");
-      setBrokenCheck(result.data);
-      setMessage(`Checked ${result.data.checked} image URLs; ${result.data.broken.length} broken or inaccessible.`);
+      while (hasMore) {
+        const response = await fetch("/api/admin/product-images", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "check_broken", limit: 50, ...(cursor ? { cursor } : {}) }),
+        });
+        const result = await response.json() as {
+          data?: { checked: number; broken: Array<{ id: string; productId: string; imageUrl: string }>; nextCursor: string | null };
+          error?: string;
+        };
+        if (!response.ok || !result.data) throw new Error(result.error ?? "Broken URL check failed.");
+        checked += result.data.checked;
+        broken = [...broken, ...result.data.broken];
+        cursor = result.data.nextCursor;
+        hasMore = cursor !== null;
+        setBrokenCheck({ checked, broken, nextCursor: cursor });
+        setMessage(`Checking image URLs: ${checked} checked, ${broken.length} broken or inaccessible.`);
+      }
+      setMessage(`Checked all ${checked} image URLs; ${broken.length} broken or inaccessible.`);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Broken URL check failed.");
+      const reason = error instanceof Error ? error.message : "Broken URL check failed.";
+      setMessage(checked > 0 ? `${reason} Partial scan: ${checked} checked, ${broken.length} broken or inaccessible.` : reason);
     } finally {
       setBusy(false);
     }
@@ -203,10 +215,10 @@ export function BulkProductImageStudio() {
         <article><span><X size={18} /></span><div><small>Duplicate URLs</small><strong>{data?.totals.duplicateUrls.toLocaleString() ?? "—"}</strong></div></article>
       </div>
       <button type="button" className="button button-secondary" disabled={busy} onClick={() => void checkBroken()}>
-        <RefreshCw size={15} /> Check 50 image URLs
+        <RefreshCw size={15} /> Check all image URLs
       </button>
       {brokenCheck && <p className="image-studio-message" role="status">
-        URL check: {brokenCheck.checked} checked, {brokenCheck.broken.length} inaccessible.
+        URL check: {brokenCheck.checked} checked, {brokenCheck.broken.length} inaccessible{brokenCheck.nextCursor !== null ? " (partial scan)" : ""}.
       </p>}
 
       <section className="image-studio-batch">
