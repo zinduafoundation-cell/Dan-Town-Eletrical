@@ -61,6 +61,8 @@ no production business records were modified during this audit.
 - Added team-only quotation follow-ups with scheduled times, completion or
   cancellation, and append-only database audit events. This increment does not
   send customer messages or alter marketing consent.
+- Added a centralized Centre dashboard for upcoming, overdue, and recently
+  resolved follow-ups with direct links back to the quotation book.
 
 The quotation catalogue, numbering, and follow-up migrations were applied to
 the linked Supabase database after the application build and tests passed.

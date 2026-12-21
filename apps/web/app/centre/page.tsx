@@ -27,6 +27,7 @@ const centreLinks = [
   { label: "Event Experience", href: "/admin/event-experience", permission: "settings.manage" as Permission },
   { label: "Business documents", href: "/admin/documents", permission: "settings.manage" as Permission },
   { label: "Business quotation book", href: "/admin/documents?group=SALES&type=QUOTATION", permission: "settings.manage" as Permission },
+  { label: "Quotation follow-ups", href: "/admin/documents/followups", permission: "settings.manage" as Permission },
   { label: "Inventory", href: "/admin/inventory", permission: "inventory.read" as Permission },
   { label: "Payments", href: "/admin/payments", permission: "payments.read" as Permission },
   { label: "Customers", href: "/admin/customers", permission: "customers.read" as Permission },

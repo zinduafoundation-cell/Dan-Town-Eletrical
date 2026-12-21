@@ -7882,6 +7882,28 @@ body {
 .business-documents-workspace { display: grid; gap: 18px; }
 .business-documents-toolbar, .business-document-section-heading { align-items: center; display: flex; gap: 14px; justify-content: space-between; }
 .business-documents-toolbar h2, .business-document-section-heading h2 { margin: 0; }
+.business-documents-toolbar-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.business-followups-dashboard { display: grid; gap: 18px; }
+.business-followups-toolbar { align-items: center; display: flex; flex-wrap: wrap; gap: 14px; justify-content: space-between; }
+.business-followups-toolbar h2 { margin: 0; }
+.business-followups-toolbar p:last-child { color: #64748b; margin: 6px 0 0; }
+.business-followups-summary { display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.business-followups-summary article, .business-followups-section { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px; }
+.business-followups-summary article { display: grid; gap: 6px; }
+.business-followups-summary article span, .business-followups-row-copy > span, .business-followups-row-copy small { color: #64748b; font-size: 13px; }
+.business-followups-summary article strong { font-size: 26px; }
+.business-followups-section { display: grid; gap: 10px; }
+.business-followups-section > p { color: #64748b; margin: 0; }
+.business-followup-row { align-items: center; border-top: 1px solid #e2e8f0; display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; padding: 13px 0; }
+.business-followup-row-copy { display: grid; gap: 4px; min-width: 220px; }
+.business-followup-row-copy p { margin: 2px 0; overflow-wrap: anywhere; }
+.business-followup-row-actions { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 720px) {
+  .business-documents-toolbar, .business-followups-toolbar { align-items: stretch; flex-direction: column; }
+  .business-documents-toolbar-actions { justify-content: flex-start; }
+  .business-followups-summary { grid-template-columns: minmax(0, 1fr); }
+  .business-followup-row-actions { width: 100%; }
+}
 .business-documents-grid { align-items: start; display: grid; gap: 18px; grid-template-columns: minmax(320px, 1.1fr) minmax(260px, .75fr); }
 .business-documents-workspace .business-document-form { min-width: 0; }
 .business-documents-workspace .business-document-form select { border: 1px solid #ccd5e0; border-radius: 9px; font: inherit; min-height: 40px; padding: 9px 11px; width: 100%; }

@@ -465,7 +465,10 @@ export function BusinessDocumentsWorkspace({
     <div className="business-documents-workspace">
       <div className="business-documents-toolbar no-print">
         <div><p className="eyebrow">Dantown Centre · Business documents</p><h2>Business document register</h2><p>Manage real saved records by business area. Numbering and status history are recorded by the database.</p></div>
-        <Link className="button button-secondary" href="/admin/settings/documents">Business identity & print settings</Link>
+        <div className="business-documents-toolbar-actions">
+          <Link className="button button-secondary" href="/admin/documents/followups">Quotation follow-ups</Link>
+          <Link className="button button-secondary" href="/admin/settings/documents">Business identity & print settings</Link>
+        </div>
       </div>
       <div className="business-document-truth-note no-print">
         This workspace creates document records and printable drafts. It does not record payments, change stock, create orders, file KRA/eTIMS returns, or certify legal compliance. Payment receipts are available only from confirmed transactions.
