@@ -3,7 +3,8 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import { requireAuthenticated } from "../../../lib/auth/server";
 import { createSupabaseServerClient } from "../../../lib/supabase/server";
 import { StorefrontShell } from "@/components/storefront";
-import { buildQuoteStatusSummary } from "@/lib/quote-status";
+import { formatDateInTimeZone } from "@/lib/ai/document-query";
+import { CustomerQuotationCard } from "./customer-quotation-card";
 
 export const dynamic = "force-dynamic";
 
@@ -19,11 +20,25 @@ export default async function AccountQuotesPage() {
   const { data: quotesData } = customer
     ? await supabase
         .from("quotations")
-        .select("id, quote_number, total, status, valid_until, created_at")
+        .select("id, quote_number, total, subtotal, discount, vat, delivery_fee, status, valid_until, terms, created_at")
         .eq("customer_id", customer.id)
         .order("created_at", { ascending: false })
     : { data: [] };
   const quotes = quotesData ?? [];
+  const { data: itemsData, error: itemsError } = quotes.length
+    ? await supabase
+        .from("quotation_items")
+        .select("id, quotation_id, product_name_snapshot, sku_snapshot, quantity, unit_price, line_total")
+        .in("quotation_id", quotes.map((quote) => quote.id))
+    : { data: [], error: null };
+  if (itemsError) console.error("Unable to load customer quotation details:", itemsError.message);
+  const itemsByQuotation = new Map<string, NonNullable<typeof itemsData>>();
+  for (const item of itemsData ?? []) {
+    const items = itemsByQuotation.get(item.quotation_id) ?? [];
+    items.push(item);
+    itemsByQuotation.set(item.quotation_id, items);
+  }
+  const businessDate = formatDateInTimeZone(new Date(), "Africa/Nairobi");
 
   return (
     <StorefrontShell>
@@ -36,20 +51,18 @@ export default async function AccountQuotesPage() {
           {quotes.length ? (
             <div className="account-detail-grid" style={{ marginTop: 20 }}>
               {quotes.map((quote) => {
-                const summary = buildQuoteStatusSummary({
-                  status: quote.status,
-                  total: quote.total,
-                  valid_until: quote.valid_until
-                });
-
+                const items = itemsByQuotation.get(quote.id) ?? [];
                 return (
-                  <div className="account-address-card" key={quote.id}>
-                    <strong>{quote.quote_number || "Quote request"}</strong>
-                    <span>{summary.label}</span>
-                    <span>{summary.validity}</span>
-                    <span>{summary.amount}</span>
-                    <Link className="text-link" href="/request-quote">Request a new quote <ArrowRight size={15} /></Link>
-                  </div>
+                  <CustomerQuotationCard
+                    key={quote.id}
+                    quote={{
+                      ...quote,
+                      items,
+                      canRespond: !itemsError
+                        && (quote.status === "SENT" || quote.status === "VIEWED")
+                        && (!quote.valid_until || quote.valid_until >= businessDate),
+                    }}
+                  />
                 );
               })}
             </div>

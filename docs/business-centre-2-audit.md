@@ -107,6 +107,14 @@ This design increment uses the existing schema and did not add a migration.
   quotation. It leaves the original and its audit history untouched, uses a
   new issue date, clears old source references and approval names, and requires
   the user to save through the existing numbering and audit workflow.
+- Customers can review line items, totals, terms, and validity for their own
+  sent quotations in the account portal, then explicitly accept or reject.
+  Responses are row-locked, expiry-checked in the Nairobi business timezone,
+  and snapshot the prior quotation and its line items in `quotation_versions`.
+  Acceptance records quotation approval only: it does not create an order,
+  charge a payment, or change inventory. Migration
+  `20261222030000_customer_quotation_responses.sql` is applied to the linked
+  Supabase database.
 - The Quotation Desk lists the actual approved/sent quotations expiring within
   the next seven days, alongside the count. The check uses the Nairobi business
   date and does not infer a customer response or expire records automatically.

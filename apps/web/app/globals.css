@@ -10086,6 +10086,29 @@ body .store-shell .account-detail-grid { gap: 12px; }
 body .store-shell .account-detail { background: #f7f9fc; border: 1px solid #e3e9f1; border-radius: 14px; padding: 14px 16px; }
 body .store-shell .account-detail small { color: #7a8aa0; font-size: 12px; font-weight: 700; }
 body .store-shell .account-detail strong { color: #0b1b2e; font-size: 15px; }
+body .store-shell .customer-quotation-card { align-content: start; gap: 12px; }
+body .store-shell .customer-quotation-card header,
+body .store-shell .customer-quotation-meta,
+body .store-shell .customer-quotation-item,
+body .store-shell .customer-quotation-totals div { align-items: start; display: flex; gap: 12px; justify-content: space-between; }
+body .store-shell .customer-quotation-card header { flex-wrap: wrap; }
+body .store-shell .customer-quotation-meta { align-items: center; }
+body .store-shell .customer-quotation-meta strong { color: #0b1b2e; font-size: 15px; }
+body .store-shell .customer-quotation-details { border-top: 1px solid #dfe6ef; padding-top: 10px; }
+body .store-shell .customer-quotation-details summary { color: #0251b0; cursor: pointer; font-size: 13px; font-weight: 700; }
+body .store-shell .customer-quotation-items { display: grid; gap: 10px; margin-top: 12px; }
+body .store-shell .customer-quotation-item { font-size: 13px; }
+body .store-shell .customer-quotation-item small { color: #64748b; display: block; font-size: 11px; margin-top: 3px; }
+body .store-shell .customer-quotation-totals { border-top: 1px solid #dfe6ef; display: grid; gap: 6px; margin: 12px 0 0; padding-top: 10px; }
+body .store-shell .customer-quotation-totals div { font-size: 12px; }
+body .store-shell .customer-quotation-totals dt { color: #64748b; }
+body .store-shell .customer-quotation-totals dd { font-weight: 700; margin: 0; }
+body .store-shell .customer-quotation-totals div:last-child { color: #0b1b2e; font-size: 14px; font-weight: 800; }
+body .store-shell .customer-quotation-terms { color: #475a73; font-size: 12px; line-height: 1.5; margin: 10px 0 0; }
+body .store-shell .customer-quotation-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+body .store-shell .customer-quotation-actions .button { min-height: 40px; }
+body .store-shell .customer-quotation-feedback { color: #166534; font-size: 12px; margin: 0; }
+body .store-shell .customer-quotation-error { color: #b42318; font-size: 12px; margin: 0; }
 
 /* ---- orders / wishlist / notification lists ---- */
 body .store-shell .portal-list-row { border-top: 1px solid #eef2f7; color: #0b1b2e; }
