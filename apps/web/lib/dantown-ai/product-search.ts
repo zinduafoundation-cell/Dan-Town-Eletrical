@@ -1,6 +1,9 @@
 type SearchableProduct = {
   name: string;
   sku: string;
+  barcode?: string | null;
+  manufacturer_part_number?: string | null;
+  internal_code?: string | null;
   short_description: string | null;
   brandName: string | null;
   categoryName: string | null;
@@ -26,6 +29,14 @@ for (const group of synonymGroups) {
 
 function normalize(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+}
+
+export function getProductSearchTerms(query: string) {
+  return [...new Set(
+    normalize(query)
+      .split(" ")
+      .filter((token) => token.length > 1 && !stopWords.has(token)),
+  )].slice(0, 8);
 }
 
 function differsByAtMostOneCharacter(left: string, right: string) {
@@ -67,14 +78,14 @@ function tokenMatchScore(token: string, terms: string[], exactScore: number, syn
 export function scoreProductMatch(product: SearchableProduct, query: string) {
   const normalizedQuery = normalize(query);
   const normalizedName = normalize(product.name);
-  const normalizedSku = normalize(product.sku);
-  if (normalizedQuery && (normalizedQuery === normalizedName || normalizedQuery === normalizedSku)) return 1;
-
-  const queryTokens = normalizedQuery.split(" ").filter((token) => token.length > 1 && !stopWords.has(token));
+  const identityTerms = [product.sku, product.barcode, product.manufacturer_part_number, product.internal_code]
+    .map((value) => normalize(value ?? ""));
+  if (normalizedQuery && (normalizedQuery === normalizedName || identityTerms.includes(normalizedQuery))) return 1;
+  const queryTokens = getProductSearchTerms(normalizedQuery);
   if (!queryTokens.length) return 0;
 
   const nameTerms = normalizedName.split(" ");
-  const skuTerms = normalizedSku.split(" ");
+  const skuTerms = identityTerms.flatMap((identity) => identity.split(" "));
   const brandTerms = normalize(product.brandName ?? "").split(" ");
   const categoryTerms = normalize(product.categoryName ?? "").split(" ");
   const descriptionTerms = normalize(`${product.short_description ?? ""} ${product.tags.join(" ")}`).split(" ");

@@ -2,7 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@dantown/database";
-import { scoreProductMatch } from "./product-search";
+import { getProductSearchTerms, scoreProductMatch } from "./product-search";
 
 export type SmartMatchStatus =
   | "AVAILABLE"
@@ -34,32 +34,95 @@ export type SmartMatchResult = {
 
 export type SmartMatchRequest = { requestedName: string; requestedQuantity: number };
 
+const maxRequestsPerBatch = 25;
+const candidateLimit = 100;
+const candidateSearchFields = ["name", "sku", "barcode", "manufacturer_part_number", "internal_code", "short_description"] as const;
+
+async function findProductCandidates(
+  client: SupabaseClient<Database>,
+  terms: string[],
+) {
+  if (!terms.length) return [];
+
+  const filters = terms.flatMap((term) =>
+    candidateSearchFields.map((field) => `${field}.ilike.%${term}%`),
+  );
+  const [productsResult, brandsResult] = await Promise.all([
+    client
+      .from("products")
+      .select("id,name,sku,barcode,manufacturer_part_number,internal_code,slug,retail_price,short_description,brand_id,category_id,tags")
+      .eq("is_active", true)
+      .eq("status", "ACTIVE")
+      .or(filters.join(","))
+      .order("id", { ascending: true })
+      .limit(candidateLimit),
+    client.from("brands")
+      .select("id")
+      .or(terms.map((term) => `name.ilike.%${term}%`).join(","))
+      .limit(10),
+  ]);
+  if (productsResult.error || brandsResult.error) {
+    const error = productsResult.error ?? brandsResult.error;
+    console.error("Smart Match candidate search failed:", error?.message);
+    throw new Error("Dantown product catalogue is temporarily unavailable.");
+  }
+  const brandIds = (brandsResult.data ?? []).map(({ id }) => id);
+  const { data: brandedProducts, error: brandedProductsError } = brandIds.length
+    ? await client.from("products")
+      .select("id,name,sku,barcode,manufacturer_part_number,internal_code,slug,retail_price,short_description,brand_id,category_id,tags")
+      .eq("is_active", true)
+      .eq("status", "ACTIVE")
+      .in("brand_id", brandIds)
+      .order("id", { ascending: true })
+      .limit(candidateLimit)
+    : { data: [], error: null };
+  if (brandedProductsError) {
+    console.error("Smart Match brand search failed:", brandedProductsError.message);
+    throw new Error("Dantown product catalogue is temporarily unavailable.");
+  }
+  return [...new Map(
+    [...(productsResult.data ?? []), ...(brandedProducts ?? [])].map((product) => [product.id, product]),
+  ).values()];
+}
+
+async function mapWithConcurrency<T, R>(
+  values: T[],
+  concurrency: number,
+  mapper: (value: T) => Promise<R>,
+) {
+  const results: R[] = [];
+  for (let index = 0; index < values.length; index += concurrency) {
+    results.push(...await Promise.all(values.slice(index, index + concurrency).map(mapper)));
+  }
+  return results;
+}
+
 export async function matchCatalogItems(
   client: SupabaseClient<Database>,
   requests: SmartMatchRequest[],
 ): Promise<SmartMatchResult[]> {
   if (!requests.length) return [];
-  const productPageSize = 1000;
-  const productsQuery = () => client
-    .from("products")
-    .select("id, name, sku, slug, retail_price, short_description, brand_id, category_id, tags")
-    .eq("is_active", true)
-    .eq("status", "ACTIVE");
-  const { data: firstPage, error: firstPageError } = await productsQuery()
-    .order("id", { ascending: true })
-    .range(0, productPageSize - 1);
-
-  if (firstPageError) throw new Error("Dantown product catalogue is temporarily unavailable.");
-  const rows = [...(firstPage ?? [])];
-  while (rows.length > 0 && rows.length % productPageSize === 0) {
-    const { data: nextPage, error } = await productsQuery()
-      .gt("id", rows[rows.length - 1].id)
-      .order("id", { ascending: true })
-      .range(0, productPageSize - 1);
-    if (error) throw new Error("Dantown product catalogue is temporarily unavailable.");
-    rows.push(...(nextPage ?? []));
-    if (!nextPage?.length || nextPage.length < productPageSize) break;
+  if (requests.length > maxRequestsPerBatch) {
+    throw new Error(`Smart Match supports up to ${maxRequestsPerBatch} products per batch.`);
   }
+
+  const searchGroups = new Map<string, string[]>();
+  for (const request of requests) {
+    const terms = getProductSearchTerms(request.requestedName);
+    const key = terms.join(" ");
+    if (!searchGroups.has(key)) searchGroups.set(key, terms);
+  }
+
+  const candidateGroups = await mapWithConcurrency(
+    [...searchGroups.entries()],
+    5,
+    async ([key, terms]) => [key, await findProductCandidates(client, terms)] as const,
+  );
+  const candidatesBySearch = new Map(candidateGroups);
+  const rowsById = new Map(
+    candidateGroups.flatMap(([, products]) => products.map((product) => [product.id, product] as const)),
+  );
+  const rows = [...rowsById.values()];
 
   if (!rows.length) return requests.map(({ requestedName, requestedQuantity }) => ({
     requestedName,
@@ -70,9 +133,11 @@ export async function matchCatalogItems(
     alternatives: [],
   }));
 
+  const brandIds = [...new Set(rows.flatMap((row) => row.brand_id ? [row.brand_id] : []))];
+  const categoryIds = [...new Set(rows.flatMap((row) => row.category_id ? [row.category_id] : []))];
   const [brandsResult, categoriesResult] = await Promise.all([
-    client.from("brands").select("id, name"),
-    client.from("categories").select("id, name"),
+    brandIds.length ? client.from("brands").select("id,name").in("id", brandIds) : Promise.resolve({ data: [], error: null }),
+    categoryIds.length ? client.from("categories").select("id,name").in("id", categoryIds) : Promise.resolve({ data: [], error: null }),
   ]);
   if (brandsResult.error || categoriesResult.error) {
     const failingQuery = brandsResult.error
@@ -94,20 +159,25 @@ export async function matchCatalogItems(
     };
   });
 
-  const rankedRequests = requests.map(({ requestedName, requestedQuantity }) => ({
-    requestedName,
-    requestedQuantity,
-    ranked: catalog
-      .map(({ row, brandName, categoryName }) => ({
-        row,
-        brandName,
-        categoryName,
-        confidence: scoreProductMatch({ ...row, brandName, categoryName }, requestedName),
-      }))
-      .filter((candidate) => candidate.confidence >= 0.28)
-      .sort((a, b) => b.confidence - a.confidence)
-      .slice(0, 4),
-  }));
+  const rankedRequests = requests.map(({ requestedName, requestedQuantity }) => {
+    const terms = getProductSearchTerms(requestedName);
+    const requestRows = new Set((candidatesBySearch.get(terms.join(" ")) ?? []).map((row) => row.id));
+    return {
+      requestedName,
+      requestedQuantity,
+      ranked: catalog
+        .filter(({ row }) => requestRows.has(row.id))
+        .map(({ row, brandName, categoryName }) => ({
+          row,
+          brandName,
+          categoryName,
+          confidence: scoreProductMatch({ ...row, brandName, categoryName }, requestedName),
+        }))
+        .filter((candidate) => candidate.confidence >= 0.28)
+        .sort((a, b) => b.confidence - a.confidence)
+        .slice(0, 4),
+    };
+  });
   const candidateIds = [...new Set(rankedRequests.flatMap(({ ranked }) => ranked.map(({ row }) => row.id)))];
   if (!candidateIds.length) return rankedRequests.map(({ requestedName, requestedQuantity }) => ({
     requestedName,

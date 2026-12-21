@@ -48,6 +48,10 @@ no production business records were modified during this audit.
 - Added a catalogue search endpoint for active products by name, SKU, barcode,
   manufacturer model, or brand, guarded by the existing `settings.manage`
   permission.
+- Smart Match now searches a bounded set of active catalogue candidates by
+  name, SKU, barcode, manufacturer part number, internal code, and brand rather
+  than loading the full product catalogue for every request. Candidate lookups
+  are capped and concurrency-limited for scanned quotation batches.
 - Business-document lines selected from the catalogue are revalidated on the
   server at create and draft-edit time. Product name, SKU, and retail price are
   taken from the current database record; client-supplied values cannot change
