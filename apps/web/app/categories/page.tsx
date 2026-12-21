@@ -19,10 +19,12 @@ export default async function CategoriesPage() {
     supabase.from("brands").select("id,name,slug,logo_url").eq("is_active", true).order("name", { ascending: true }),
   ]);
   if (categoriesResult.error) throw new Error("Product categories could not be loaded.");
-  if (brandsResult.error) throw new Error("Brand directory could not be loaded.");
+  if (brandsResult.error) {
+    console.error("Unable to load category page brands:", brandsResult.error.code ?? "unknown");
+  }
 
   const categories = categoriesResult.data;
-  const brands = brandsResult.data;
+  const brands = brandsResult.data ?? [];
   const productCountRows = [];
   for (let offset = 0; ; offset += 1000) {
     const { data, error } = await supabase
@@ -124,7 +126,12 @@ export default async function CategoriesPage() {
               Browse all {brands.length} brands <ArrowUpRight size={16} aria-hidden="true" />
             </Link>
           </div>
-          {featuredBrands.length ? (
+          {brandsResult.error ? (
+            <div className="empty-state" role="status">
+              <h3>Brand listings are temporarily unavailable.</h3>
+              <p>Product categories are still available. Please try the brand directory again later.</p>
+            </div>
+          ) : featuredBrands.length ? (
             <div className="brand-discovery-grid">
               {featuredBrands.map((brand) => (
                 <Link key={brand.slug} href={`/brands/${brand.slug}`} className="brand-discovery-card">
