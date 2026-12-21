@@ -388,6 +388,41 @@ export function BusinessDocumentsWorkspace({
     setMessage(`Editing draft ${selected.document_number}. Its type, issue date, and source links remain fixed so the assigned number and origin stay valid.`);
   }
 
+  function duplicateSelectedQuotation() {
+    if (!selected || selected.document_type !== "QUOTATION" || isEditing) return;
+    const savedLines = readLines(selected.line_items);
+    setDocumentType("QUOTATION");
+    setDocumentTitle(selected.document_title ?? "");
+    setCounterpartyType(selected.counterparty_type);
+    setCustomerName(selected.customer_name ?? "");
+    setCustomerContact(selected.customer_contact ?? "");
+    setTaxPin(selected.tax_pin ?? "");
+    setIssueDate(new Date().toISOString().slice(0, 10));
+    setDueDate("");
+    setPaymentMethod(selected.payment_method ?? "");
+    setPaymentTerms(selected.payment_terms ?? "");
+    setRelatedReference("");
+    setRelatedDocumentId("");
+    setPreparedBy("");
+    setCheckedBy("");
+    setApprovedBy("");
+    setTermsAndConditions(selected.terms_and_conditions);
+    setDiscount(Number(selected.discount));
+    setTax(Number(selected.tax));
+    setNotes(selected.notes);
+    setLines(savedLines.length ? savedLines.map((line) => ({
+      productId: typeof line.product_id === "string" ? line.product_id : null,
+      name: line.name,
+      sku: line.sku ?? "",
+      quantity: line.quantity,
+      unitPrice: line.unit_price,
+    })) : [{ productId: null, name: "", sku: "", quantity: 1, unitPrice: 0 }]);
+    setEditingDocumentId(null);
+    setEditingVersion(null);
+    setMessage(`Ready to create a new draft from ${selected.document_number}. Saving assigns a new quotation number; the original stays unchanged.`);
+    document.getElementById("business-document-create")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   async function uploadAttachment(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selected) return;
@@ -694,6 +729,7 @@ export function BusinessDocumentsWorkspace({
               <div><p className="eyebrow">Record detail</p><h2>{selected.document_number}</h2><p>{titleFor(selected.document_type, selected.document_title)} · {statusLabel(selected.document_status)}</p></div>
               <div className="business-document-detail-actions">
                 <button className="button button-secondary" type="button" onClick={() => window.print()}>Print / save PDF</button>
+                {selected.document_type === "QUOTATION" && <button className="button button-secondary" type="button" disabled={isEditing} onClick={duplicateSelectedQuotation}>Duplicate as new draft</button>}
                 {allowedNextStatus[selected.document_status].length > 0 && <label className="business-document-status-action">Change status<select value="" disabled={statusSaving} onChange={(event) => { if (event.target.value) void changeStatus(event.target.value as BusinessDocument["document_status"]); }}><option value="">Choose status</option>{allowedNextStatus[selected.document_status].map((status) => <option value={status} key={status}>{statusLabel(status)}</option>)}</select></label>}
               </div>
             </div>

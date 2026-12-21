@@ -99,6 +99,10 @@ This design increment uses the existing schema and did not add a migration.
   figure is explicitly not revenue or a customer balance. Migration
   `20261221140000_business_quotation_pipeline_totals.sql` adds the aggregate
   function.
+- The quotation register can prepare a new quotation draft from an existing
+  quotation. It leaves the original and its audit history untouched, uses a
+  new issue date, clears old source references and approval names, and requires
+  the user to save through the existing numbering and audit workflow.
 - The existing business-document schema does not record invoice payment
   allocations, outstanding balances, serial-number selections, customer
   addresses, dispatched-versus-ordered quantities, customer acceptance, or
