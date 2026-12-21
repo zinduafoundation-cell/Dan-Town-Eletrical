@@ -3270,6 +3270,7 @@ img.catalog-product-art {
 .brand-detail-hero .brand-mark-wrapper img { height: 100%; max-height: 100%; max-width: 100%; object-fit: contain; width: 100%; }
 .brand-detail-hero .brand-mark-wrapper span { color: var(--green); font-family: var(--serif); font-size: 90px; }
 @media (max-width: 760px) { .category-detail-hero, .brand-detail-hero { grid-template-columns: 110px 1fr; min-height: 220px; }.category-detail-copy, .brand-detail-copy { padding: 22px; }.category-detail-copy h1, .brand-detail-copy h1 { font-size: 32px; }.brand-detail-hero .brand-mark-wrapper { min-height: 220px; }.detail-subcategory-row { display: grid; } }
+@media (min-width: 761px) and (max-width: 960px) { .category-family-grid { grid-template-columns: 1fr; } }
 @media (max-width: 760px) { .catalog-intro-strip { align-items: start; grid-template-columns: auto 1fr; }.catalog-intro-strip strong { grid-column: 2; }.category-family-grid { grid-template-columns: 1fr; }.category-family-card { grid-template-columns: 120px 1fr; min-height: 250px; }.category-family-copy { padding: 17px; }.category-family-copy h2 { font-size: 23px; }.brand-discovery-section { margin-top: 58px; }.brand-discovery-grid { grid-template-columns: repeat(2, 1fr); }.brand-discovery-section .section-heading { align-items: start; flex-direction: column; gap: 14px; } }
 
 .utility-bar {

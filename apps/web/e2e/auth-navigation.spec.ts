@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 
 test("sign-in and registration pages expose the supported entry points", async ({ page }) => {
+  await page.route("**/api/auth/session", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ userId: null }) }),
+  );
   await page.goto("/login");
 
   await expect(page.getByRole("heading", { name: "Welcome back." })).toBeVisible();
