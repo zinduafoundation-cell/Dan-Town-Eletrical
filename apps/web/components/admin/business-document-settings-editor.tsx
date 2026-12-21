@@ -98,13 +98,14 @@ export function BusinessDocumentSettingsEditor({
         </section>
         <section className="business-document-prefixes">
           <h2>Document number prefixes</h2>
-          <p>Prefixes are unique and feed the database-issued number. Leave the system defaults unchanged unless your business uses another format.</p>
+          <p>Prefixes are unique and feed the database-issued number. The Business Centre quotation prefix is fixed to DBC-QT.</p>
           <label>Find a document type<input value={prefixSearch} onChange={(event) => setPrefixSearch(event.target.value)} placeholder="Search invoices, delivery notes..." /></label>
           <div>{businessDocumentTypes.filter((documentType) => !prefixSearch || documentType.label.toLowerCase().includes(prefixSearch.toLowerCase())).map((documentType) => (
             <label key={documentType.value}>{documentType.label}<input
               value={settings.documentPrefixes[documentType.value] ?? ""}
               maxLength={8}
-              pattern="[A-Za-z0-9]{1,8}"
+              pattern={documentType.value === "QUOTATION" ? "DBC-QT" : "[A-Za-z0-9]{1,8}"}
+              readOnly={documentType.value === "QUOTATION"}
               onChange={(event) => setSettings((current) => ({
                 ...current,
                 documentPrefixes: { ...current.documentPrefixes, [documentType.value]: event.target.value.toUpperCase() || defaultBusinessDocumentSettings.documentPrefixes[documentType.value] },

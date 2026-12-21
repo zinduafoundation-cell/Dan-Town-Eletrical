@@ -5,6 +5,7 @@ import { createSupabaseServiceClient } from "@/lib/supabase/server";
 import { businessDocumentInputSchema } from "@/lib/documents/business-document-input";
 import { getBusinessDocumentType } from "@/lib/documents/business-document-types";
 import { calculateBusinessDocumentAmounts } from "@/lib/documents/business-document-amounts";
+import { resolveCatalogueLineItems } from "@/lib/documents/catalogue-line-items";
 
 export async function PATCH(
   request: Request,
@@ -56,14 +57,28 @@ export async function PATCH(
       return NextResponse.json({ error: "Document type, issue date, and source references cannot be changed after numbering." }, { status: 409 });
     }
 
-    const amountResult = calculateBusinessDocumentAmounts(document.lineItems, document.discount, document.tax);
+    const productIds = [...new Set(document.lineItems.flatMap((line) => line.productId ? [line.productId] : []))];
+    const { data: catalogueProducts, error: catalogueError } = productIds.length
+      ? await supabase.from("products")
+          .select("id,name,sku,retail_price,is_active,status")
+          .in("id", productIds)
+      : { data: [], error: null };
+    if (catalogueError) throw catalogueError;
+    let resolvedLines: typeof document.lineItems;
+    try {
+      resolvedLines = resolveCatalogueLineItems(document.lineItems, catalogueProducts ?? []);
+    } catch (error) {
+      return NextResponse.json({ error: error instanceof Error ? error.message : "A selected product is no longer available." }, { status: 409 });
+    }
+
+    const amountResult = calculateBusinessDocumentAmounts(resolvedLines, document.discount, document.tax);
     if (amountResult.ok === false) return NextResponse.json({ error: amountResult.error }, { status: 400 });
 
     const { data, error } = await supabase.rpc("update_business_document_draft", {
       target_document_id: parsedId.data,
       document_data: {
         ...document,
-        lineItems: document.lineItems.map(({ name, sku, quantity, unitPrice }) => ({ name, sku, quantity, unitPrice })),
+        lineItems: resolvedLines.map(({ productId, name, sku, quantity, unitPrice }) => ({ productId, name, sku, quantity, unitPrice })),
       },
       actor_user_id: guard.context?.userId === "dev-bypass-user" ? null : guard.context?.userId ?? null,
     });

@@ -15,7 +15,7 @@ export const businessDocumentGroups = [
 export type BusinessDocumentGroup = typeof businessDocumentGroups[number]["value"];
 
 export const defaultDocumentPrefixes: Record<BusinessDocumentType, string> = {
-  QUOTATION: "QUO",
+  QUOTATION: "DBC-QT",
   SALES_ORDER: "SO",
   PROFORMA_INVOICE: "PI",
   INVOICE: "INV",

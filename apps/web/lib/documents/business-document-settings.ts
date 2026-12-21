@@ -43,7 +43,7 @@ const businessDocumentSettingsInputSchema = z.object({
     saturday: businessDayHoursSchema,
     sunday: businessDayHoursSchema,
   }).default(defaultBusinessHours),
-  documentPrefixes: z.record(z.string(), z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,8}$/)).default({}),
+  documentPrefixes: z.record(z.string(), z.string().trim().toUpperCase().regex(/^(?:[A-Z0-9]{1,8}|DBC-QT)$/)).default({}),
   address: z.string().trim().max(200),
   phone: z.string().trim().max(40),
   email: z.string().trim().email().max(254).or(z.literal("")),
@@ -60,7 +60,11 @@ const businessDocumentSettingsInputSchema = z.object({
 export const businessDocumentSettingsSchema = businessDocumentSettingsInputSchema
   .transform((settings) => ({
     ...settings,
-    documentPrefixes: { ...defaultDocumentPrefixes, ...settings.documentPrefixes },
+    documentPrefixes: {
+      ...defaultDocumentPrefixes,
+      ...settings.documentPrefixes,
+      QUOTATION: defaultDocumentPrefixes.QUOTATION,
+    },
   }))
   .superRefine((settings, context) => {
     const seen = new Set<string>();

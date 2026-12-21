@@ -1,0 +1,77 @@
+# Dantown Centre 2.0: Existing-System Audit
+
+Audit scope: the existing Next.js Centre routes and components, business-document
+APIs and migrations, shared authorization types, Supabase database types, and
+the related product, POS, payment, AI, and offline modules. This is a code/schema
+inspection, not a live production data export or provider-delivery test.
+
+## What already exists
+
+| Area | Existing implementation | Assessment |
+|---|---|---|
+| Centre overview | `/centre` aggregates order, sales, inventory, customer, POS, staff, and event-queue metrics and offers operational links. | Working, but remains a dense overview rather than a modular business workspace. |
+| Business documents | `business_documents`, `business_document_sequences`, events, attachments, settings, numbering trigger, draft edits, status transitions, and a document register already exist. | A separate business-document register exists; it is not the customer `quotations` table. Quotation numbers currently use the configurable `businessCode-QUO-year-sequence` convention, not `DBC-QT-00001`. |
+| Customer quotations | `quotations` and `quotation_items` are separately defined and customer-account APIs expose customer quotes. | Must remain separate from Business Centre documents. |
+| Product catalogue | Existing product, brand, inventory, and product-image records are used by storefront, POS, imports, and admin catalogue. | Business-document lines can currently be typed manually or copied from source orders; direct catalogue selection is absent. |
+| Orders, payments, POS | Existing central order/payment tables, payment-provider verification and callbacks, POS transactions, and inventory workflows are present. | Preserve these services; business documents currently do not create an order or stock transaction. |
+| Invoices and receipts | Business documents support invoice types; a database function creates idempotent receipt records from verified successful payments. | Do not create a second payment/receipt engine. |
+| Authorization | Existing role/permission checks and a Business Centre access allowlist are present. The document workspace and its APIs currently require `settings.manage`. | Functional but coarse; the requested business-specific permission set is not present in the shared permission vocabulary. |
+| AI | Existing DAN T / shared AI panels and server-side chat API are integrated. | Reuse the existing integration; no separate business AI provider was found or introduced. |
+| Offline/PWA | Centre offline cache, POS catalogue storage, offline access snapshot, and PWA setup exist. | Viewing/cache support exists; queued quotation edits, conflict resolution, and offline communications were not found in the inspected Centre code. |
+| System health | An administrator-protected health dashboard, persisted runs/issues/repairs, and read-only AI diagnosis already exist. | Existing feature; not duplicated. |
+| Business Centre URL | `/business-center` redirects to `/centre`. | There is no separate Business Centre landing workspace yet. |
+
+## Gaps confirmed in inspected code
+
+- Business documents are a general register; the quotation UI has no product
+  catalogue picker and currently accepts typed line names, SKUs, and prices.
+- The dedicated quotation prefix, quote follow-up/calendar records, conversion
+  into the central sales engine, business CRM, referrals/rewards, marketing
+  consent workflow, and granular business permissions were not found in the
+  inspected implementation.
+- Existing printing is browser print/save-to-PDF; no local silent-print service
+  or durable print-job queue was found in the inspected Centre components.
+- Provider delivery, production RLS, and actual user role assignments require
+  environment/database verification before changing rollout permissions.
+
+## Safe implementation boundary
+
+Continue using the existing business-document register for Business Centre
+documents and the existing customer quotation tables for customer-service
+quotes. Keep payments, stock movements, order creation, receipt issuance, and
+provider integrations on their existing authoritative paths. Additive database
+changes must be reviewed against the live migration history before deployment;
+no production business records were modified during this audit.
+
+## Implemented in this increment
+
+- Added a catalogue search endpoint for active products by name, SKU, barcode,
+  manufacturer model, or brand, guarded by the existing `settings.manage`
+  permission.
+- Business-document lines selected from the catalogue are revalidated on the
+  server at create and draft-edit time. Product name, SKU, and retail price are
+  taken from the current database record; client-supplied values cannot change
+  those fields. Custom service lines remain available.
+- Catalogue product IDs are retained in document line snapshots on create and
+  draft edits. A database migration updates the existing draft-edit function
+  without altering existing records.
+- New business quotations receive a separate, concurrency-safe `DBC-QT-00001`
+  sequence. Existing business and customer quotation numbers are not rewritten.
+- Added a focused Business Quotation Book shortcut in Dantown Centre.
+
+The migration has been authored but has not been applied to the live database.
+
+## Recommended implementation order
+
+1. Connect business quotations to real active catalogue products and derive
+   product identity and default prices from Supabase on the server.
+2. Provide a focused quotation-book view and align its numbering without
+   colliding with existing document numbers.
+3. Add follow-ups, reminders, and communication history with durable,
+   server-side scheduling and recipient consent checks.
+4. Add conversion only through the central order/sales engine with database
+   transaction and idempotency guarantees.
+5. Add granular business permissions and RLS after reviewing current role
+   assignments and the live Supabase migration state.
+6. Deliver CRM, calendar, rewards, and print-queue modules as separate,
+   auditable increments; retain the existing AI, payment, and offline systems.

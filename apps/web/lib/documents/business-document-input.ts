@@ -2,6 +2,7 @@ import { z } from "zod";
 import { getBusinessDocumentSourceKind, getBusinessDocumentType, isBusinessDocumentType } from "./business-document-types";
 
 const lineItemSchema = z.object({
+  productId: z.string().uuid().nullable().default(null),
   name: z.string().trim().min(1).max(160),
   sku: z.string().trim().max(80).nullable().default(null),
   quantity: z.number().finite().positive().max(100000),

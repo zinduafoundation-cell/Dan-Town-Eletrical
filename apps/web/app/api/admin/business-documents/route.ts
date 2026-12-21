@@ -6,6 +6,7 @@ import { createSupabaseServiceClient } from "@/lib/supabase/server";
 import { businessDocumentGroups, businessDocumentStatuses, businessDocumentTypes, getBusinessDocumentSourceKind, getBusinessDocumentType } from "@/lib/documents/business-document-types";
 import { businessDocumentInputSchema } from "@/lib/documents/business-document-input";
 import { calculateBusinessDocumentAmounts } from "@/lib/documents/business-document-amounts";
+import { resolveCatalogueLineItems } from "@/lib/documents/catalogue-line-items";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -109,15 +110,30 @@ export async function POST(request: Request) {
       if (!related) return NextResponse.json({ error: "The related document could not be found." }, { status: 400 });
     }
 
-    const amountResult = calculateBusinessDocumentAmounts(document.lineItems, document.discount, document.tax);
+    const productIds = [...new Set(document.lineItems.flatMap((line) => line.productId ? [line.productId] : []))];
+    const { data: catalogueProducts, error: catalogueError } = productIds.length
+      ? await supabase.from("products")
+          .select("id,name,sku,retail_price,is_active,status")
+          .in("id", productIds)
+      : { data: [], error: null };
+    if (catalogueError) throw catalogueError;
+    let resolvedLines: typeof document.lineItems;
+    try {
+      resolvedLines = resolveCatalogueLineItems(document.lineItems, catalogueProducts ?? []);
+    } catch (error) {
+      return NextResponse.json({ error: error instanceof Error ? error.message : "A selected product is no longer available." }, { status: 409 });
+    }
+
+    const amountResult = calculateBusinessDocumentAmounts(resolvedLines, document.discount, document.tax);
     if (amountResult.ok === false) return NextResponse.json({ error: amountResult.error }, { status: 400 });
     const { lineTotals, subtotal, discount, tax, total } = amountResult.amounts;
-    const lineItems: Database["public"]["Tables"]["business_documents"]["Insert"]["line_items"] = document.lineItems.map((item, index) => ({
+    const lineItems: Database["public"]["Tables"]["business_documents"]["Insert"]["line_items"] = resolvedLines.map((item, index) => ({
       name: item.name,
       sku: item.sku,
       quantity: item.quantity,
       unit_price: item.unitPrice,
       total: lineTotals[index],
+      ...(item.productId ? { product_id: item.productId } : {}),
     }));
     const insert: Database["public"]["Tables"]["business_documents"]["Insert"] = {
       document_type: type.value,

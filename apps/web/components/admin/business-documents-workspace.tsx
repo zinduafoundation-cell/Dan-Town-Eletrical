@@ -7,8 +7,9 @@ import { BusinessReceipt, type BusinessReceiptLine } from "@/components/document
 import { formatBusinessDocumentDate, type BusinessDocumentSettings } from "@/lib/documents/business-document-settings";
 import { businessDocumentGroups, businessDocumentStatuses, businessDocumentTypes, getBusinessDocumentSourceKind, getBusinessDocumentType, sourceOnlyDocumentTypes } from "@/lib/documents/business-document-types";
 
-type EditableLine = { name: string; sku: string; quantity: number; unitPrice: number };
-type DocumentLine = { name: string; sku?: string | null; quantity: number; unit_price: number; total: number };
+type EditableLine = { productId: string | null; name: string; sku: string; quantity: number; unitPrice: number };
+type DocumentLine = { name: string; sku?: string | null; product_id?: string; quantity: number; unit_price: number; total: number };
+type CatalogueProduct = { id: string; name: string; sku: string; barcode: string | null; brand: string | null; retailPrice: number };
 type AttachmentView = { id: string; business_document_id: string; file_name: string; mime_type: string; size_bytes: number; created_at: string; download_url: string };
 type SourceRecord = {
   id: string;
@@ -48,6 +49,7 @@ function readLines(value: Json[]): DocumentLine[] {
     return [{
       name: line.name,
       sku: typeof line.sku === "string" ? line.sku : null,
+      product_id: typeof line.product_id === "string" ? line.product_id : undefined,
       quantity: line.quantity,
       unit_price: typeof line.unit_price === "number" ? line.unit_price : line.quantity ? line.total / line.quantity : line.total,
       total: line.total,
@@ -121,6 +123,9 @@ export function BusinessDocumentsWorkspace({
   const [sourceQuery, setSourceQuery] = useState("");
   const [sourceResults, setSourceResults] = useState<SourceRecord[]>([]);
   const [sourceSearching, setSourceSearching] = useState(false);
+  const [catalogueQuery, setCatalogueQuery] = useState("");
+  const [catalogueResults, setCatalogueResults] = useState<CatalogueProduct[]>([]);
+  const [catalogueSearching, setCatalogueSearching] = useState(false);
   const [preparedBy, setPreparedBy] = useState("");
   const [checkedBy, setCheckedBy] = useState("");
   const [approvedBy, setApprovedBy] = useState("");
@@ -128,7 +133,7 @@ export function BusinessDocumentsWorkspace({
   const [discount, setDiscount] = useState(0);
   const [tax, setTax] = useState(0);
   const [notes, setNotes] = useState("");
-  const [lines, setLines] = useState<EditableLine[]>([{ name: "", sku: "", quantity: 1, unitPrice: 0 }]);
+  const [lines, setLines] = useState<EditableLine[]>([{ productId: null, name: "", sku: "", quantity: 1, unitPrice: 0 }]);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
   const [statusSaving, setStatusSaving] = useState(false);
@@ -192,7 +197,27 @@ export function BusinessDocumentsWorkspace({
     setDiscount(0);
     setTax(0);
     setNotes("");
-    setLines([{ name: "", sku: "", quantity: 1, unitPrice: 0 }]);
+    setLines([{ productId: null, name: "", sku: "", quantity: 1, unitPrice: 0 }]);
+    setCatalogueQuery("");
+    setCatalogueResults([]);
+  }
+
+  async function searchCatalogue() {
+    if (catalogueQuery.trim().length < 2) return;
+    setCatalogueSearching(true);
+    setMessage("");
+    try {
+      const params = new URLSearchParams({ q: catalogueQuery.trim() });
+      const response = await fetch(`/api/admin/business-documents/products?${params}`);
+      const result = await response.json() as { data?: CatalogueProduct[]; error?: string };
+      if (!response.ok || !result.data) throw new Error(result.error ?? "Unable to search the catalogue.");
+      setCatalogueResults(result.data);
+      if (result.data.length === 0) setMessage("No active catalogue products matched that search.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to search the catalogue.");
+    } finally {
+      setCatalogueSearching(false);
+    }
   }
 
   async function searchSourceRecords() {
@@ -242,6 +267,7 @@ export function BusinessDocumentsWorkspace({
           tax,
           notes,
           lineItems: lines.filter((line) => line.name.trim()).map((line) => ({
+            productId: line.productId,
             ...line,
             name: line.name.trim(),
             sku: line.sku.trim() || null,
@@ -309,11 +335,12 @@ export function BusinessDocumentsWorkspace({
     setTax(Number(selected.tax));
     setNotes(selected.notes);
     setLines(savedLines.length ? savedLines.map((line) => ({
+      productId: typeof line.product_id === "string" ? line.product_id : null,
       name: line.name,
       sku: line.sku ?? "",
       quantity: line.quantity,
       unitPrice: line.unit_price,
-    })) : [{ name: "", sku: "", quantity: 1, unitPrice: 0 }]);
+    })) : [{ productId: null, name: "", sku: "", quantity: 1, unitPrice: 0 }]);
     setEditingDocumentId(selected.id);
     setMessage(`Editing draft ${selected.document_number}. Its type, issue date, and source links remain fixed so the assigned number and origin stay valid.`);
   }
@@ -434,7 +461,7 @@ export function BusinessDocumentsWorkspace({
                   setCustomerContact(source.partyContact ?? "");
                   setTaxPin(source.taxPin ?? "");
                   setPaymentTerms(source.paymentTerms ?? "");
-                  setLines(source.lines.map((line) => ({ ...line })));
+                  setLines(source.lines.map((line) => ({ ...line, productId: null })));
                   setDiscount(source.discount);
                   setTax(source.tax);
                   setMessage(`Loaded party and ${source.lines.length} item(s) from ${source.reference} (source total ${money(source.total)}). Review the draft details and amounts before saving.`);
@@ -460,13 +487,36 @@ export function BusinessDocumentsWorkspace({
             <label>Payment terms / duration<input value={paymentTerms} maxLength={240} onChange={(event) => setPaymentTerms(event.target.value)} placeholder="Payment terms for this document" /></label>
           </section>
           <section>
-            <div className="business-document-section-heading"><h2>Items and amounts</h2><button className="button button-secondary" type="button" onClick={() => setLines((current) => [...current, { name: "", sku: "", quantity: 1, unitPrice: 0 }])}>Add line</button></div>
+            <div className="business-document-section-heading"><h2>Items and amounts</h2><button className="button button-secondary" type="button" onClick={() => setLines((current) => [...current, { productId: null, name: "", sku: "", quantity: 1, unitPrice: 0 }])}>Add custom line</button></div>
+            <div className="business-document-source-search">
+              <label>Find an active catalogue product<input value={catalogueQuery} maxLength={80} onChange={(event) => setCatalogueQuery(event.target.value)} placeholder="Search by name, SKU, barcode, model, or brand" /></label>
+              <button className="button button-secondary" type="button" disabled={catalogueSearching || catalogueQuery.trim().length < 2} onClick={() => void searchCatalogue()}>{catalogueSearching ? "Searching..." : "Search catalogue"}</button>
+              {catalogueResults.length > 0 && <ul aria-label="Matching catalogue products">{catalogueResults.map((product) => <li key={product.id}>
+                <button type="button" onClick={() => {
+                  const newLine: EditableLine = {
+                    productId: product.id,
+                    name: product.name,
+                    sku: product.sku,
+                    quantity: 1,
+                    unitPrice: product.retailPrice,
+                  };
+                  setLines((current) => current.length === 1 && !current[0].name.trim()
+                    ? [newLine]
+                    : [...current, newLine]);
+                  setCatalogueResults([]);
+                  setCatalogueQuery("");
+                }}>
+                  <strong>{product.name}</strong>
+                  <span>{[product.sku, product.brand, product.barcode].filter(Boolean).join(" · ")} · {money(product.retailPrice)}</span>
+                </button>
+              </li>)}</ul>}
+            </div>
             {lines.map((line, index) => <div className="business-document-line-editor" key={index}>
-              <label>Description<input value={line.name} maxLength={160} onChange={(event) => setLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, name: event.target.value } : item))} required={!!typeConfig?.requiresLineItems && index === 0} /></label>
-              <label>SKU (optional)<input value={line.sku} maxLength={80} onChange={(event) => setLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, sku: event.target.value } : item))} /></label>
+              <label>Description<input value={line.name} maxLength={160} disabled={!!line.productId} onChange={(event) => setLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, name: event.target.value } : item))} required={!!typeConfig?.requiresLineItems && index === 0} /></label>
+              <label>SKU (optional)<input value={line.sku} maxLength={80} disabled={!!line.productId} onChange={(event) => setLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, sku: event.target.value } : item))} /></label>
               <div className="business-document-line-numbers">
                 <label>Quantity<input type="number" min="0.01" step="0.01" value={line.quantity} onChange={(event) => setLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, quantity: Number(event.target.value) } : item))} required={!!typeConfig?.requiresLineItems && index === 0} /></label>
-                <label>Unit price<input type="number" min="0" step="0.01" value={line.unitPrice} onChange={(event) => setLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, unitPrice: Number(event.target.value) } : item))} required={!!typeConfig?.requiresLineItems && index === 0} /></label>
+                <label>Unit price<input type="number" min="0" step="0.01" value={line.unitPrice} disabled={!!line.productId} onChange={(event) => setLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, unitPrice: Number(event.target.value) } : item))} required={!!typeConfig?.requiresLineItems && index === 0} /></label>
                 <strong>{money(Math.round(Math.max(0, line.quantity) * Math.max(0, line.unitPrice) * 100) / 100)}</strong>
                 {lines.length > 1 && <button type="button" className="business-document-remove-line" onClick={() => setLines((current) => current.filter((_, itemIndex) => itemIndex !== index))} aria-label={`Remove line ${index + 1}`}>Remove</button>}
               </div>

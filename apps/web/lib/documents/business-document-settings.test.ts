@@ -53,13 +53,22 @@ describe("shared business document settings", () => {
       expect(parsed.data.country).toBe("Kenya");
       expect(parsed.data.timeZone).toBe("Africa/Nairobi");
       expect(parsed.data.documentPrefixes.INVOICE).toBe("INV");
+      expect(parsed.data.documentPrefixes.QUOTATION).toBe("DBC-QT");
     }
+  });
+
+  it("keeps business quotation numbering on its dedicated prefix", () => {
+    const parsed = businessDocumentSettingsSchema.safeParse({
+      ...defaultBusinessDocumentSettings,
+      documentPrefixes: { ...defaultBusinessDocumentSettings.documentPrefixes, QUOTATION: "ALT" },
+    });
+    expect(parsed.success && parsed.data.documentPrefixes.QUOTATION).toBe("DBC-QT");
   });
 
   it("rejects invalid or duplicate document prefixes and formats dates using saved locale settings", () => {
     expect(businessDocumentSettingsSchema.safeParse({
       ...defaultBusinessDocumentSettings,
-      documentPrefixes: { ...defaultBusinessDocumentSettings.documentPrefixes, INVOICE: "QUO" },
+      documentPrefixes: { ...defaultBusinessDocumentSettings.documentPrefixes, INVOICE: "DBC-QT" },
     }).success).toBe(false);
     expect(businessDocumentSettingsSchema.safeParse({
       ...defaultBusinessDocumentSettings,

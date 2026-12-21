@@ -29,6 +29,17 @@ describe("business document input validation", () => {
     expect(businessDocumentInputSchema.safeParse(validQuotation).success).toBe(true);
   });
 
+  it("accepts a catalogue product reference and rejects malformed product IDs", () => {
+    expect(businessDocumentInputSchema.safeParse({
+      ...validQuotation,
+      lineItems: [{ ...validQuotation.lineItems[0], productId: "a0b1c2d3-e4f5-4678-9012-abcdefabcdef" }],
+    }).success).toBe(true);
+    expect(businessDocumentInputSchema.safeParse({
+      ...validQuotation,
+      lineItems: [{ ...validQuotation.lineItems[0], productId: "not-a-uuid" }],
+    }).success).toBe(false);
+  });
+
   it("rejects invalid dates and missing required line items", () => {
     expect(businessDocumentInputSchema.safeParse({ ...validQuotation, issueDate: "2026-02-31" }).success).toBe(false);
     expect(businessDocumentInputSchema.safeParse({ ...validQuotation, lineItems: [] }).success).toBe(false);
