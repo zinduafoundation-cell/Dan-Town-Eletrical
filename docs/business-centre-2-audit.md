@@ -92,6 +92,13 @@ This design increment uses the existing schema and did not add a migration.
   simultaneous editors from silently overwriting one another. The migration
   `20261221130000_business_document_draft_versioning.sql` is required before
   deploying this increment.
+- The Quotation Desk now reads grouped quotation counts and totals from one
+  server-side aggregate function. It displays the stored `SENT` state as
+  awaiting a customer response and calculates active quotation value from KES
+  totals, excluding cancelled, reversed, and archived quotations. The displayed
+  figure is explicitly not revenue or a customer balance. Migration
+  `20261221140000_business_quotation_pipeline_totals.sql` adds the aggregate
+  function.
 - The existing business-document schema does not record invoice payment
   allocations, outstanding balances, serial-number selections, customer
   addresses, dispatched-versus-ordered quantities, customer acceptance, or

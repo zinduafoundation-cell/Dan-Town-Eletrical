@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { ArrowRight, CalendarClock, FilePlus2, FileText, ListChecks, Send, ShieldCheck } from "lucide-react";
+import { ArrowRight, CalendarClock, CircleDollarSign, FilePlus2, FileText, ListChecks, Send, ShieldCheck } from "lucide-react";
 import { PortalShell } from "@/app/portal-shell";
 import { hasBusinessCenterAccess } from "@/lib/auth/business-center-access";
 import { requireAuthorizedPermission } from "@/lib/auth/server";
 import { createSupabaseServiceClient } from "@/lib/supabase/server";
 import { businessDocumentStatuses } from "@/lib/documents/business-document-types";
 import type { BusinessDocumentStatus } from "@/lib/documents/business-document-types";
+import { getActiveBusinessQuotationValue, getBusinessQuotationStatusCount } from "@/lib/documents/business-quotation-pipeline";
 import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
@@ -24,28 +25,13 @@ export default async function BusinessQuotationDeskPage() {
   const nextWeekDate = new Date(`${todayText}T00:00:00Z`);
   nextWeekDate.setUTCDate(nextWeekDate.getUTCDate() + 7);
   const nextWeekText = nextWeekDate.toISOString().slice(0, 10);
-  const countByStatus = (status: BusinessDocumentStatus) => supabase.from("business_documents")
-    .select("id", { count: "exact", head: true })
-    .eq("document_type", "QUOTATION")
-    .eq("document_status", status);
-
   const [
-    totalResult,
-    draftResult,
-    pendingApprovalResult,
-    approvedResult,
-    sentResult,
-    confirmedResult,
+    pipelineResult,
     expiringResult,
     followUpsResult,
     recentResult,
   ] = await Promise.all([
-    supabase.from("business_documents").select("id", { count: "exact", head: true }).eq("document_type", "QUOTATION"),
-    countByStatus("DRAFT"),
-    countByStatus("PENDING_APPROVAL"),
-    countByStatus("APPROVED"),
-    countByStatus("SENT"),
-    countByStatus("CONFIRMED"),
+    supabase.rpc("get_business_quotation_pipeline_totals"),
     supabase.from("business_documents")
       .select("id", { count: "exact", head: true })
       .eq("document_type", "QUOTATION")
@@ -63,12 +49,7 @@ export default async function BusinessQuotationDeskPage() {
       .limit(8),
   ]);
   const failedQuery = [
-    totalResult,
-    draftResult,
-    pendingApprovalResult,
-    approvedResult,
-    sentResult,
-    confirmedResult,
+    pipelineResult,
     expiringResult,
     followUpsResult,
     recentResult,
@@ -78,15 +59,20 @@ export default async function BusinessQuotationDeskPage() {
     throw new Error("Quotation Desk information could not be loaded.");
   }
 
+  const pipeline = pipelineResult.data ?? [];
+  const pipelineCount = (status: BusinessDocumentStatus) => getBusinessQuotationStatusCount(pipeline, status);
+  const totalCount = pipeline.reduce((count, row) => count + row.quotation_count, 0);
+  const activeQuotationValue = getActiveBusinessQuotationValue(pipeline);
   const metrics = [
-    { label: "Total quotations", value: totalResult.count ?? 0, icon: FileText, href: quotationBookUrl, detail: "All business quotations" },
-    { label: "Drafts", value: draftResult.count ?? 0, icon: FilePlus2, href: `${quotationBookUrl}&status=DRAFT`, detail: "Saved, not yet issued" },
-    { label: "Awaiting review", value: pendingApprovalResult.count ?? 0, icon: ShieldCheck, href: `${quotationBookUrl}&status=PENDING_APPROVAL`, detail: "Pending internal approval" },
-    { label: "Approved", value: approvedResult.count ?? 0, icon: ListChecks, href: `${quotationBookUrl}&status=APPROVED`, detail: "Ready to send" },
-    { label: "Sent", value: sentResult.count ?? 0, icon: Send, href: `${quotationBookUrl}&status=SENT`, detail: "Recorded as sent" },
-    { label: "Confirmed", value: confirmedResult.count ?? 0, icon: ShieldCheck, href: `${quotationBookUrl}&status=CONFIRMED`, detail: "Confirmed in the document workflow" },
+    { label: "Total quotations", value: totalCount, icon: FileText, href: quotationBookUrl, detail: "All business quotations" },
+    { label: "Drafts", value: pipelineCount("DRAFT"), icon: FilePlus2, href: `${quotationBookUrl}&status=DRAFT`, detail: "Saved, not yet issued" },
+    { label: "Awaiting review", value: pipelineCount("PENDING_APPROVAL"), icon: ShieldCheck, href: `${quotationBookUrl}&status=PENDING_APPROVAL`, detail: "Pending internal approval" },
+    { label: "Approved", value: pipelineCount("APPROVED"), icon: ListChecks, href: `${quotationBookUrl}&status=APPROVED`, detail: "Ready to send" },
+    { label: "Sent / awaiting response", value: pipelineCount("SENT"), icon: Send, href: `${quotationBookUrl}&status=SENT`, detail: "Quotes recorded as sent" },
+    { label: "Confirmed", value: pipelineCount("CONFIRMED"), icon: ShieldCheck, href: `${quotationBookUrl}&status=CONFIRMED`, detail: "Confirmed in the document workflow" },
     { label: "Expiring in 7 days", value: expiringResult.count ?? 0, icon: CalendarClock, href: quotationBookUrl, detail: "Approved or sent, with an expiry date" },
     { label: "Follow-ups due", value: followUpsResult.count ?? 0, icon: CalendarClock, href: "/admin/documents/followups", detail: "Pending reminders scheduled by now" },
+    { label: "Active quotation value", value: `KES ${activeQuotationValue.toLocaleString("en-KE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, icon: CircleDollarSign, href: quotationBookUrl, detail: "Excludes cancelled, reversed, and archived quotes" },
   ];
   const statusLabels = new Map(businessDocumentStatuses.map((status) => [status.value, status.label]));
 
@@ -122,7 +108,7 @@ export default async function BusinessQuotationDeskPage() {
           {metrics.map(({ label, value, icon: Icon, href, detail }) => (
             <Link className="quotation-desk-metric" href={href} key={label}>
               <span className="quotation-desk-metric-icon"><Icon size={18} /></span>
-              <span className="quotation-desk-metric-copy"><small>{label}</small><strong>{value.toLocaleString()}</strong><span>{detail}</span></span>
+              <span className="quotation-desk-metric-copy"><small>{label}</small><strong>{typeof value === "number" ? value.toLocaleString() : value}</strong><span>{detail}</span></span>
             </Link>
           ))}
         </section>
@@ -164,7 +150,7 @@ export default async function BusinessQuotationDeskPage() {
         </section>
 
         <p className="quotation-desk-note">
-          This view reflects statuses stored by the existing business-document workflow. Separate customer acceptance, rejection, and quotation-to-sale conversion records are not currently available here.
+          Active quotation value is the sum of KES document totals excluding cancelled, reversed, and archived quotations; it is not sales revenue or an outstanding customer balance. This workflow does not yet track separate customer acceptance, rejection, or quotation-to-sale conversion records.
         </p>
       </div>
     </PortalShell>
