@@ -56,16 +56,28 @@ export function EventExperienceStudio() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function load() {
-    const response = await fetch("/api/admin/event-themes", { cache: "no-store" });
+  async function load(signal?: AbortSignal) {
+    const response = await fetch("/api/admin/event-themes", { cache: "no-store", signal });
     const result = await response.json() as { data?: { themes: Theme[]; campaigns: Campaign[] }; error?: string };
     if (!response.ok) throw new Error(result.error ?? "Unable to load event themes.");
+    if (signal?.aborted) return;
     setThemes(result.data?.themes ?? []);
     setCampaigns(result.data?.campaigns ?? []);
   }
 
   useEffect(() => {
-    void load().catch((error) => setMessage(error instanceof Error ? error.message : "Unable to load Event Experience."));
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void load(controller.signal).catch((error) => {
+        if (!controller.signal.aborted) {
+          setMessage(error instanceof Error ? error.message : "Unable to load Event Experience.");
+        }
+      });
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, []);
 
   function applyPreset(nextPreset: string) {

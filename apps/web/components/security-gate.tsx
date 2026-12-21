@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Fingerprint, LockKeyhole } from "lucide-react";
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { confirmWithBiometric, isBiometricAvailable, registerBiometric } from "@/lib/auth/passkey-client";
 
 export function SecurityGate({ pinEnabled = true, hasBiometric = false }: { pinEnabled?: boolean; hasBiometric?: boolean }) {
@@ -11,11 +12,11 @@ export function SecurityGate({ pinEnabled = true, hasBiometric = false }: { pinE
   const [loading, setLoading] = useState(false);
   const [canUseBiometric, setCanUseBiometric] = useState(false);
   const [biometricSupported, setBiometricSupported] = useState(false);
-  const [signInNext, setSignInNext] = useState("/admin");
+  const signInNext = usePathname() || "/admin";
+  const router = useRouter();
   const automaticBiometricAttempted = useRef(false);
 
   useEffect(() => {
-    setSignInNext(window.location.pathname);
     let active = true;
     void isBiometricAvailable().then(async (supported) => {
       if (!active) return;
@@ -63,7 +64,7 @@ export function SecurityGate({ pinEnabled = true, hasBiometric = false }: { pinE
     } catch (failure) {
       const message = failure instanceof Error ? failure.message : "Could not link fingerprint or face unlock.";
       if (/sign in first/i.test(message)) {
-        window.location.href = `/centre/login?next=${encodeURIComponent(window.location.pathname)}`;
+        router.push(`/centre/login?next=${encodeURIComponent(signInNext)}`);
         return;
       }
       setError(message);
@@ -79,7 +80,7 @@ export function SecurityGate({ pinEnabled = true, hasBiometric = false }: { pinE
     const result = (await response.json()) as { ok: boolean; error: string; locked: boolean; signInRequired?: boolean };
     if (response.ok && result.ok) window.location.reload();
     else if (result.signInRequired) {
-      window.location.href = `/centre/login?next=${encodeURIComponent(signInNext)}`;
+      router.push(`/centre/login?next=${encodeURIComponent(signInNext)}`);
       return;
     }
     else setError(result.locked ? "Too many attempts. Try again later." : result.error || "Unable to verify access.");
