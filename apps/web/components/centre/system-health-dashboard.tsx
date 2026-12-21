@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Activity, AlertTriangle, Bot, CheckCircle2, CircleHelp, Database, Download, RefreshCw, ShieldCheck, Smartphone, Wrench, XCircle } from "lucide-react";
 import { summarizeHealth, type HealthCheck, type HealthState } from "@/lib/system-health/model";
+import { inspectCurrentLayout } from "@/lib/system-health/layout-check";
 import styles from "./system-health-dashboard.module.css";
 
 type HealthRun = { id: string; trigger_source: string; scope: string; status: HealthState; check_count: number; issue_count: number; results: HealthCheck[]; duration_ms: number; created_at: string };
@@ -29,27 +30,18 @@ function StateIcon({ state }: { state: HealthState }) {
 
 function checkCurrentLayout(): LayoutCheck {
   const started = performance.now();
-  const viewport = document.documentElement.clientWidth;
-  const pageWidth = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth);
-  const overflow = pageWidth > viewport + 2;
-  const visibleControls = [...document.querySelectorAll<HTMLElement>("a,button,input,select,textarea")].filter((element) => {
-    const rect = element.getBoundingClientRect();
-    const style = window.getComputedStyle(element);
-    return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight && style.visibility !== "hidden" && style.display !== "none";
-  });
-  const unreachable = visibleControls.filter((element) => {
-    const rect = element.getBoundingClientRect();
-    return rect.right < 0 || rect.left > viewport;
-  }).length;
-  const state: HealthState = overflow || unreachable ? "degraded" : "healthy";
+  const layout = inspectCurrentLayout();
+  const overflow = layout.contentWidth > layout.viewportWidth + 2;
+  const state: HealthState = overflow || layout.clippedControls.length ? "degraded" : "healthy";
+  const area = layout.viewportWidth <= 760 ? "mobile" : layout.viewportWidth <= 1024 ? "tablet" : "desktop";
   return {
     id: "layout.current_viewport",
-    area: "mobile",
-    label: "Current screen layout",
+    area,
+    label: `Current ${area} layout`,
     state,
     summary: state === "healthy"
-      ? `No horizontal overflow or unreachable controls at ${viewport}px.`
-      : `${overflow ? `Page is ${pageWidth - viewport}px wider than the ${viewport}px viewport.` : ""}${unreachable ? ` ${unreachable} controls are outside the visible viewport.` : ""}`.trim(),
+      ? `No horizontal overflow or clipped controls at ${layout.viewportWidth}px.`
+      : `${overflow ? `Page is ${layout.contentWidth - layout.viewportWidth}px wider than the ${layout.viewportWidth}px viewport.` : ""}${layout.clippedControls.length ? ` ${layout.clippedControls.length} controls extend beyond the visible viewport.` : ""}`.trim(),
     checkedAt: new Date().toISOString(),
     durationMs: Math.round(performance.now() - started),
   };
