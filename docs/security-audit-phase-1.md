@@ -36,3 +36,9 @@ integration.
 The security dashboard only reports live HTTP header checks and the health
 signals already provided by the existing health engine. It does not claim that
 the unverified areas above are secure.
+
+Health-check and safe-repair persistence failures now block a successful result.
+Server diagnostics record error codes rather than raw exception messages, and
+repair-attempt status updates are checked so an unrecorded repair cannot be
+reported as verified. The only approved repair remains a PostgREST schema
+reload; no customer, payment, stock, or other business records are modified.

@@ -64,4 +64,17 @@ describe("Centre system health API", () => {
     expect(response.status).toBe(400);
     expect(mocks.createSupabaseServiceClient).not.toHaveBeenCalled();
   });
+
+  it("reports failed check persistence without exposing diagnostic details", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mocks.collectSystemHealth.mockResolvedValue([]);
+    mocks.persistHealthRun.mockRejectedValue(Object.assign(new Error("secret connection detail"), { code: "DB_WRITE_FAILED" }));
+
+    const response = await POST(request(JSON.stringify({ action: "run", scope: "all" })));
+
+    expect(response.status).toBe(503);
+    expect(log).toHaveBeenCalledWith("SYSTEM HEALTH RUN ERROR", "DB_WRITE_FAILED");
+    expect(JSON.stringify(log.mock.calls)).not.toContain("secret connection detail");
+    log.mockRestore();
+  });
 });

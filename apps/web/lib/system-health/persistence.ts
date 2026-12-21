@@ -69,12 +69,19 @@ export async function persistHealthRun({
       title: issue.title,
       summary: issue.summary,
     }));
-    if (alerts.length) await client.from("system_health_alerts").insert(alerts);
+    if (alerts.length) {
+      const { error: alertInsertError } = await client.from("system_health_alerts").insert(alerts);
+      if (alertInsertError) throw new Error("Critical health alerts could not be saved.");
+    }
   }
 
   const healthyIds = checks.filter((check) => check.state === "healthy").map((check) => check.id);
   if (healthyIds.length) {
-    await client.from("system_health_issues").update({ status: "resolved", resolved_at: new Date().toISOString() }).in("check_id", healthyIds).eq("status", "open");
+    const { error: resolveError } = await client.from("system_health_issues")
+      .update({ status: "resolved", resolved_at: new Date().toISOString() })
+      .in("check_id", healthyIds)
+      .eq("status", "open");
+    if (resolveError) throw new Error("Resolved health issues could not be updated.");
   }
   return run.id;
 }
