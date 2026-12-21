@@ -33,4 +33,19 @@ describe("scheduled system health endpoint", () => {
     expect(response.status).toBe(401);
     expect(mocks.createSupabaseServiceClient).not.toHaveBeenCalled();
   });
+
+  it("logs only the safe error code when a scheduled health check fails", async () => {
+    vi.stubEnv("CRON_SECRET", "expected-secret-value");
+    mocks.collectSystemHealth.mockRejectedValue(Object.assign(new Error("secret database detail"), { code: "DB_UNAVAILABLE" }));
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const response = await GET(new Request("https://example.test/api/internal/system-health", {
+      headers: { authorization: "Bearer expected-secret-value" },
+    }));
+
+    expect(response.status).toBe(503);
+    expect(log).toHaveBeenCalledWith("SCHEDULED SYSTEM HEALTH ERROR", "DB_UNAVAILABLE");
+    expect(JSON.stringify(log.mock.calls)).not.toContain("secret database detail");
+    log.mockRestore();
+  });
 });

@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createSupabaseServiceClient } from "@/lib/supabase/server";
 import { collectSystemHealth } from "@/lib/system-health/checks";
+import { safeHealthErrorCode } from "@/lib/system-health/errors";
 import { persistHealthRun } from "@/lib/system-health/persistence";
 import { summarizeHealth } from "@/lib/system-health/model";
 
@@ -36,7 +37,8 @@ export async function GET(request: Request) {
       durationMs,
     });
     return NextResponse.json({ data: { runId, status: summarizeHealth(checks), checkCount: checks.length, durationMs } }, { headers: { "Cache-Control": "no-store" } });
-  } catch {
+  } catch (error) {
+    console.error("SCHEDULED SYSTEM HEALTH ERROR", safeHealthErrorCode(error));
     return NextResponse.json({ error: "Scheduled health check could not be completed." }, { status: 503 });
   }
 }

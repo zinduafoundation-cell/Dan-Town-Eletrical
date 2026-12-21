@@ -4,6 +4,7 @@ import { getPermissionGuard } from "@/lib/auth/server";
 import { hasBusinessCenterAccess } from "@/lib/auth/business-center-access";
 import { createSupabaseServiceClient } from "@/lib/supabase/server";
 import { collectSystemHealth } from "@/lib/system-health/checks";
+import { safeHealthErrorCode } from "@/lib/system-health/errors";
 import { summarizeHealth } from "@/lib/system-health/model";
 import { persistHealthRun } from "@/lib/system-health/persistence";
 
@@ -13,13 +14,6 @@ const requestSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("run"), scope: z.enum(["all", "database", "catalogue", "commerce", "customers", "operations", "integrations", "mobile", "security"]).default("all") }),
   z.object({ action: z.literal("repair"), issueId: z.string().uuid(), repairKey: z.literal("reload_postgrest_schema") }),
 ]);
-
-function safeErrorCode(error: unknown) {
-  if (typeof error === "object" && error !== null && "code" in error && typeof error.code === "string") {
-    return error.code;
-  }
-  return "unknown";
-}
 
 export async function GET() {
   const guard = await getPermissionGuard("settings.manage");
@@ -49,7 +43,7 @@ export async function GET() {
     }
     return NextResponse.json({ data: { runs: runs.data ?? [], issues: issues.data ?? [], repairs: repairs.data ?? [], alerts: alerts.data ?? [] } }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    console.error("SYSTEM HEALTH HISTORY ERROR", safeErrorCode(error));
+    console.error("SYSTEM HEALTH HISTORY ERROR", safeHealthErrorCode(error));
     return NextResponse.json({ error: "Health history is temporarily unavailable." }, { status: 503 });
   }
 }
@@ -72,7 +66,7 @@ export async function POST(request: Request) {
   try {
     client = createSupabaseServiceClient();
   } catch (error) {
-    console.error("SYSTEM HEALTH CLIENT ERROR", safeErrorCode(error));
+    console.error("SYSTEM HEALTH CLIENT ERROR", safeHealthErrorCode(error));
     return NextResponse.json({ error: "Health checks are unavailable because server access is not configured." }, { status: 503 });
   }
   const actorId = guard.context.userId === "dev-bypass-user" ? null : guard.context.userId;
@@ -85,7 +79,7 @@ export async function POST(request: Request) {
       const runId = await persistHealthRun({ client, checks, scope: parsed.data.scope, actorId, durationMs });
       return NextResponse.json({ data: { runId, status: summarizeHealth(checks), checks, durationMs } }, { headers: { "Cache-Control": "no-store" } });
     } catch (error) {
-      console.error("SYSTEM HEALTH RUN ERROR", safeErrorCode(error));
+      console.error("SYSTEM HEALTH RUN ERROR", safeHealthErrorCode(error));
       return NextResponse.json({ error: "The health check could not be saved. No business data was changed." }, { status: 503 });
     }
   }
@@ -142,14 +136,14 @@ export async function POST(request: Request) {
     if (attemptUpdateError) throw attemptUpdateError;
     return NextResponse.json({ data: { verified: true, runId, verification } }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    console.error("SYSTEM HEALTH SAFE REPAIR ERROR", safeErrorCode(error));
+    console.error("SYSTEM HEALTH SAFE REPAIR ERROR", safeHealthErrorCode(error));
     try {
       const { error: attemptUpdateError } = await client.from("system_repair_attempts")
         .update({ status: "failed", error_summary: "Safe repair failed; no business data was changed.", completed_at: new Date().toISOString() })
         .eq("id", attempt.id);
       if (attemptUpdateError) console.error("SYSTEM HEALTH REPAIR FAILURE RECORD ERROR", attemptUpdateError.code ?? "unknown");
     } catch (attemptUpdateError) {
-      console.error("SYSTEM HEALTH REPAIR FAILURE RECORD ERROR", safeErrorCode(attemptUpdateError));
+      console.error("SYSTEM HEALTH REPAIR FAILURE RECORD ERROR", safeHealthErrorCode(attemptUpdateError));
     }
     return NextResponse.json({ error: "Safe repair failed. No business data was changed." }, { status: 503 });
   }
