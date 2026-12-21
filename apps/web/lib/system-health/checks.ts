@@ -127,7 +127,20 @@ function makeDefinitions(client: SupabaseClient<Database>, env: HealthEnvironmen
     { id: "integration.ai", area: "ai", label: "AI provider configuration", scopes: ["all", "integrations"], critical: false, probe: async () => ({ error: env.OPENAI_API_KEY || env.AI_PROVIDER_API_KEY ? null : { code: "PROVIDER_NOT_CONFIGURED" } }) },
     { id: "app.public_routes", area: "application", label: "Critical route availability and performance", scopes: ["all", "catalogue", "commerce"], critical: true, probe: async () => {
       if (!origin) return { error: { code: "APP_ORIGIN_MISSING" } };
-      const routes = ["/", "/shop", "/categories", "/contact"];
+      const routes = [
+        "/",
+        "/shop",
+        "/categories",
+        "/contact",
+        "/cart",
+        "/checkout",
+        "/account",
+        "/account/quotes",
+        "/request-quote",
+        "/centre",
+        "/pos",
+        "/staff",
+      ];
       const responses = await Promise.all(routes.map(async (path) => {
         const startedAt = performance.now();
         const response = await fetch(new URL(path, origin), {

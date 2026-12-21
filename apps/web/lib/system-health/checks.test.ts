@@ -20,7 +20,8 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("system health probes", () => {
   it("checks core areas without including environment secrets in results", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 200 })));
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
     const secret = "never-include-this-secret";
     const checks = await collectSystemHealth(createClient(), "all", {
       NODE_ENV: "test",
@@ -40,6 +41,17 @@ describe("system health probes", () => {
     expect(checks.some((check) => check.id === "pwa.assets" && check.state === "healthy")).toBe(true);
     expect(checks.map((check) => JSON.stringify(check)).join(" ")).not.toContain(secret);
     expect(checks.length).toBeGreaterThanOrEqual(10);
+    const requestedRoutes = fetchMock.mock.calls
+      .map(([url]) => new URL(String(url)).pathname);
+    expect(requestedRoutes).toEqual(expect.arrayContaining([
+      "/cart",
+      "/checkout",
+      "/account/quotes",
+      "/request-quote",
+      "/centre",
+      "/pos",
+      "/staff",
+    ]));
   });
 
   it("supports scoped checks without probing unrelated services", async () => {
