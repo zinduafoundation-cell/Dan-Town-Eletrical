@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { BusinessDocument, BusinessDocumentEvent, BusinessDocumentType, Json } from "@dantown/database";
+import type { BusinessDocument, BusinessDocumentEvent, BusinessDocumentFollowUp, BusinessDocumentFollowUpStatus, BusinessDocumentType, Json } from "@dantown/database";
 import { BusinessReceipt, type BusinessReceiptLine } from "@/components/documents/business-receipt";
 import { formatBusinessDocumentDate, type BusinessDocumentSettings } from "@/lib/documents/business-document-settings";
 import { businessDocumentGroups, businessDocumentStatuses, businessDocumentTypes, getBusinessDocumentSourceKind, getBusinessDocumentType, sourceOnlyDocumentTypes } from "@/lib/documents/business-document-types";
@@ -140,6 +140,14 @@ export function BusinessDocumentsWorkspace({
   const [uploading, setUploading] = useState(false);
   const [attachmentState, setAttachmentState] = useState<{ documentId: string; data: AttachmentView[] }>({ documentId: "", data: [] });
   const attachments = selected && attachmentState.documentId === selected.id ? attachmentState.data : [];
+  const [followUpState, setFollowUpState] = useState<{ documentId: string; data: BusinessDocumentFollowUp[] }>({ documentId: "", data: [] });
+  const [followUpAt, setFollowUpAt] = useState(() => {
+    const date = new Date(Date.now() + 60 * 60 * 1000);
+    date.setMinutes(Math.ceil(date.getMinutes() / 15) * 15, 0, 0);
+    return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  });
+  const [followUpNote, setFollowUpNote] = useState("");
+  const [followUpSaving, setFollowUpSaving] = useState(false);
   const [resourceVersion, setResourceVersion] = useState(0);
 
   const typeConfig = getBusinessDocumentType(documentType);
@@ -164,10 +172,16 @@ export function BusinessDocumentsWorkspace({
         if (!response.ok || !result.data) throw new Error(result.error ?? "Unable to load attachments.");
         return result.data;
       }),
-    ]).then(([documentEvents, documentAttachments]) => {
+      fetch(`/api/admin/business-documents/${encodeURIComponent(selectedId)}/followups`).then(async (response) => {
+        const result = await response.json() as { data?: BusinessDocumentFollowUp[]; error?: string };
+        if (!response.ok || !result.data) throw new Error(result.error ?? "Unable to load follow-ups.");
+        return result.data;
+      }),
+    ]).then(([documentEvents, documentAttachments, followUps]) => {
       if (!active) return;
       setEvents((current) => [...documentEvents, ...current.filter((event) => event.business_document_id !== selectedId)]);
       setAttachmentState({ documentId: selectedId, data: documentAttachments });
+      setFollowUpState({ documentId: selectedId, data: followUps });
     }).catch((error: unknown) => {
       if (active) setMessage(error instanceof Error ? error.message : "Unable to load document history.");
     });
@@ -392,6 +406,61 @@ export function BusinessDocumentsWorkspace({
     }
   }
 
+  async function scheduleFollowUp(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selected) return;
+    const scheduledAt = new Date(followUpAt);
+    if (!Number.isFinite(scheduledAt.getTime())) {
+      setMessage("Choose a valid follow-up time.");
+      return;
+    }
+    setFollowUpSaving(true);
+    setMessage("");
+    try {
+      const response = await fetch(`/api/admin/business-documents/${encodeURIComponent(selected.id)}/followups`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scheduledAt: scheduledAt.toISOString(), note: followUpNote }),
+      });
+      const result = await response.json() as { data?: BusinessDocumentFollowUp; error?: string };
+      if (!response.ok || !result.data) throw new Error(result.error ?? "Unable to schedule follow-up.");
+      setFollowUpState((current) => ({
+        documentId: selected.id,
+        data: [result.data!, ...current.data.filter((followUp) => followUp.id !== result.data!.id)],
+      }));
+      setFollowUpNote("");
+      setMessage("Internal quotation follow-up scheduled. No customer message was sent.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to schedule follow-up.");
+    } finally {
+      setFollowUpSaving(false);
+    }
+  }
+
+  async function updateFollowUp(followUp: BusinessDocumentFollowUp, status: Exclude<BusinessDocumentFollowUpStatus, "PENDING">) {
+    if (!selected) return;
+    setFollowUpSaving(true);
+    setMessage("");
+    try {
+      const response = await fetch(`/api/admin/business-documents/${encodeURIComponent(selected.id)}/followups/${encodeURIComponent(followUp.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      const result = await response.json() as { data?: BusinessDocumentFollowUp; error?: string };
+      if (!response.ok || !result.data) throw new Error(result.error ?? "Unable to update follow-up.");
+      setFollowUpState((current) => ({
+        documentId: selected.id,
+        data: current.data.map((item) => item.id === result.data!.id ? result.data! : item),
+      }));
+      setMessage(`Follow-up marked ${status.toLowerCase()}.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to update follow-up.");
+    } finally {
+      setFollowUpSaving(false);
+    }
+  }
+
   return (
     <div className="business-documents-workspace">
       <div className="business-documents-toolbar no-print">
@@ -572,6 +641,26 @@ export function BusinessDocumentsWorkspace({
               <h3>Audit history</h3>
               {events.filter((event) => event.business_document_id === selected.id).length ? events.filter((event) => event.business_document_id === selected.id).map((event) => <p key={event.id}><strong>{event.event_type === "CREATED" ? "Created" : event.event_type === "ATTACHMENT_ADDED" ? "Attachment added" : event.event_type === "CONTENT_UPDATED" ? "Draft content updated" : `Status: ${statusLabel(event.new_status)}`}</strong><time>{new Date(event.created_at).toLocaleString()}</time>{event.note && <span>{event.note}</span>}</p>) : <p>Loading record history…</p>}
             </div>
+            {selected.document_type === "QUOTATION" && <div className="business-document-activity">
+              <h3>Quotation follow-ups</h3>
+              <p>Internal reminders for your team. Scheduling these does not send email, SMS, or WhatsApp messages.</p>
+              {!["CANCELLED", "REVERSED", "ARCHIVED"].includes(selected.document_status) && <form onSubmit={scheduleFollowUp}>
+                <label>Reminder time<input type="datetime-local" value={followUpAt} onChange={(event) => setFollowUpAt(event.target.value)} required /></label>
+                <label>Internal note<textarea value={followUpNote} onChange={(event) => setFollowUpNote(event.target.value)} maxLength={500} required placeholder="What should the team check?" /></label>
+                <button className="button button-secondary" type="submit" disabled={followUpSaving}>{followUpSaving ? "Saving..." : "Schedule follow-up"}</button>
+              </form>}
+              {followUpState.documentId === selected.id && followUpState.data.length ? followUpState.data.map((followUp) => (
+                <p key={followUp.id}>
+                  <strong>{followUp.status === "PENDING" ? "Pending" : followUp.status === "COMPLETED" ? "Completed" : "Cancelled"}</strong>
+                  <time>{new Date(followUp.scheduled_at).toLocaleString()}</time>
+                  <span>{followUp.note}</span>
+                  {followUp.status === "PENDING" && <span>
+                    <button className="button button-secondary" type="button" disabled={followUpSaving} onClick={() => void updateFollowUp(followUp, "COMPLETED")}>Complete</button>{" "}
+                    <button className="button button-secondary" type="button" disabled={followUpSaving} onClick={() => void updateFollowUp(followUp, "CANCELLED")}>Cancel</button>
+                  </span>}
+                </p>
+              )) : <p>{followUpState.documentId === selected.id ? "No follow-ups scheduled." : "Loading follow-ups…"}</p>}
+            </div>}
             <div className="business-document-attachments">
               <h3>Private attachments</h3>
               <form onSubmit={uploadAttachment}>

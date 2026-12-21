@@ -58,20 +58,21 @@ no production business records were modified during this audit.
 - New business quotations receive a separate, concurrency-safe `DBC-QT-00001`
   sequence. Existing business and customer quotation numbers are not rewritten.
 - Added a focused Business Quotation Book shortcut in Dantown Centre.
+- Added team-only quotation follow-ups with scheduled times, completion or
+  cancellation, and append-only database audit events. This increment does not
+  send customer messages or alter marketing consent.
 
-The migration has been authored but has not been applied to the live database.
+The quotation catalogue and numbering migrations were applied to the linked
+Supabase database. The follow-up migration remains pending deployment until its
+application build and tests pass.
 
 ## Recommended implementation order
 
-1. Connect business quotations to real active catalogue products and derive
-   product identity and default prices from Supabase on the server.
-2. Provide a focused quotation-book view and align its numbering without
-   colliding with existing document numbers.
-3. Add follow-ups, reminders, and communication history with durable,
-   server-side scheduling and recipient consent checks.
-4. Add conversion only through the central order/sales engine with database
+1. Extend internal follow-ups into consent-aware communications only after
+   confirming recipient consent and existing provider delivery behavior.
+2. Add conversion only through the central order/sales engine with database
    transaction and idempotency guarantees.
-5. Add granular business permissions and RLS after reviewing current role
+3. Add granular business permissions and RLS after reviewing current role
    assignments and the live Supabase migration state.
-6. Deliver CRM, calendar, rewards, and print-queue modules as separate,
+4. Deliver CRM, calendar, rewards, and print-queue modules as separate,
    auditable increments; retain the existing AI, payment, and offline systems.

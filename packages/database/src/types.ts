@@ -78,6 +78,8 @@ export type Database = {
       business_document_sequences: { Row: BusinessDocumentSequence; Insert: BusinessDocumentSequenceInsert; Update: Partial<BusinessDocumentSequenceInsert>; Relationships: [] };
       business_document_events: { Row: BusinessDocumentEvent; Insert: BusinessDocumentEventInsert; Update: Partial<BusinessDocumentEventInsert>; Relationships: [] };
       business_document_attachments: { Row: BusinessDocumentAttachment; Insert: BusinessDocumentAttachmentInsert; Update: Partial<BusinessDocumentAttachmentInsert>; Relationships: [] };
+      business_document_followups: { Row: BusinessDocumentFollowUp; Insert: BusinessDocumentFollowUpInsert; Update: Partial<BusinessDocumentFollowUpInsert>; Relationships: [] };
+      business_document_followup_events: { Row: BusinessDocumentFollowUpEvent; Insert: BusinessDocumentFollowUpEventInsert; Update: Partial<BusinessDocumentFollowUpEventInsert>; Relationships: [] };
     };
     Views: { inventory_health: { Row: InventoryHealth; Relationships: [] } };
     Functions: {
@@ -834,3 +836,8 @@ export type BusinessDocumentEvent = { id: string; business_document_id: string; 
 export type BusinessDocumentEventInsert = Omit<BusinessDocumentEvent, "id" | "created_at"> & { id?: string; created_at?: string };
 export type BusinessDocumentAttachment = { id: string; business_document_id: string; storage_path: string; file_name: string; mime_type: "application/pdf" | "image/jpeg" | "image/png" | "image/webp"; size_bytes: number; uploaded_by: string | null; created_at: string };
 export type BusinessDocumentAttachmentInsert = Omit<BusinessDocumentAttachment, "id" | "created_at"> & { id?: string; created_at?: string };
+export type BusinessDocumentFollowUpStatus = "PENDING" | "COMPLETED" | "CANCELLED";
+export type BusinessDocumentFollowUp = { id: string; business_document_id: string; scheduled_at: string; note: string; status: BusinessDocumentFollowUpStatus; resolution_note: string; created_by: string | null; resolved_by: string | null; resolved_at: string | null; created_at: string; updated_at: string };
+export type BusinessDocumentFollowUpInsert = Omit<BusinessDocumentFollowUp, "id" | "created_at" | "updated_at" | "status" | "resolution_note" | "resolved_by" | "resolved_at"> & Partial<Pick<BusinessDocumentFollowUp, "status" | "resolution_note" | "resolved_by" | "resolved_at">> & { id?: string; created_at?: string; updated_at?: string };
+export type BusinessDocumentFollowUpEvent = { id: string; followup_id: string; event_type: "SCHEDULED" | "COMPLETED" | "CANCELLED"; note: string; actor_id: string | null; created_at: string };
+export type BusinessDocumentFollowUpEventInsert = Omit<BusinessDocumentFollowUpEvent, "id" | "created_at"> & { id?: string; created_at?: string };
