@@ -78,6 +78,14 @@ This design increment uses the existing schema and did not add a migration.
 
 ## Remaining work in the redesign brief
 
+- The Quotation Desk now has a protected, quotation-focused pipeline dashboard
+  under `/centre/quotations`, with live counts for the existing stored statuses,
+  expiring approved/sent quotes, due follow-ups, recent quotation records, and
+  direct links to the existing quotation register and create flow. The global
+  Centre navigation now exposes it as a distinct workspace. The dashboard does
+  not claim acceptance/rejection tracking, conversion, or aggregate quotation
+  value because those workflow fields and currency-safe aggregation are not
+  present in the current data model.
 - The existing business-document schema does not record invoice payment
   allocations, outstanding balances, serial-number selections, customer
   addresses, dispatched-versus-ordered quantities, customer acceptance, or

@@ -21,6 +21,16 @@ type PortalNavigationItem = {
 
 const portalNavigationGroups: PortalNavigationItem[] = [
   {
+    label: "Quotation Desk",
+    href: "/centre/quotations",
+    icon: "Quote",
+    children: [
+      { label: "Desk overview", href: "/centre/quotations", icon: "LayoutDashboard", permission: "settings.manage" },
+      { label: "Quotation book", href: "/admin/documents?group=SALES&type=QUOTATION", icon: "Quote", permission: "settings.manage" },
+      { label: "Follow-ups", href: "/admin/documents/followups", icon: "CalendarClock", permission: "settings.manage" },
+    ],
+  },
+  {
     label: "System Health",
     href: "/centre/system-health",
     icon: "Activity",
@@ -38,7 +48,6 @@ const portalNavigationGroups: PortalNavigationItem[] = [
       { label: "Delivery Notes", href: "/admin/documents?group=INVENTORY&type=DELIVERY_NOTE", icon: "Truck", permission: "settings.manage" },
       { label: "Purchase Orders", href: "/admin/documents?group=PURCHASES&type=PURCHASE_ORDER", icon: "ShoppingCart", permission: "settings.manage" },
       { label: "Receipts", href: "/admin/documents?group=SALES&type=RECEIPT", icon: "Receipt", permission: "settings.manage" },
-      { label: "Quotations and Estimates", href: "/admin/documents?group=SALES&type=QUOTATION", icon: "Quote", permission: "settings.manage" },
       { label: "Credit Notes", href: "/admin/documents?group=SALES&type=CREDIT_NOTE", icon: "FileText", permission: "settings.manage" },
       { label: "Supplier Documents", href: "/admin/documents?group=PURCHASES", icon: "Truck", permission: "settings.manage" },
     ],
