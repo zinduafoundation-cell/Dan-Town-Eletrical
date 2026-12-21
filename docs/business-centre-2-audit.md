@@ -62,9 +62,8 @@ no production business records were modified during this audit.
   cancellation, and append-only database audit events. This increment does not
   send customer messages or alter marketing consent.
 
-The quotation catalogue and numbering migrations were applied to the linked
-Supabase database. The follow-up migration remains pending deployment until its
-application build and tests pass.
+The quotation catalogue, numbering, and follow-up migrations were applied to
+the linked Supabase database after the application build and tests passed.
 
 ## Recommended implementation order
 
