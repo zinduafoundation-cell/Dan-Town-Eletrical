@@ -12571,6 +12571,8 @@ body .portal-main .catalog-simple-fields small { color: #68788b; font-size: 10px
 .quotation-desk-empty p { line-height: 1.6; margin: 0; max-width: 520px; }
 .quotation-desk-expiring-list { display: grid; }
 .quotation-desk-expiring-row { align-items: center; border-top: 1px solid #e8edf2; display: grid; gap: 12px; grid-template-columns: minmax(150px, 1fr) minmax(135px, .75fr) minmax(130px, auto); min-width: 0; padding: 13px 2px; }
+.quotation-desk-expiring-link { color: #155eef; font-size: 13px; font-weight: 750; text-decoration: none; }
+.quotation-desk-expiring-link:hover { text-decoration: underline; }
 .quotation-desk-expiring-empty { border-top: 1px solid #e8edf2; color: #728196; font-size: 13px; margin: 0; padding: 18px 2px 4px; }
 .quotation-desk-note { color: #6b7787; font-size: 11px; line-height: 1.6; margin: 0; }
 @media (max-width: 1000px) { .quotation-desk-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

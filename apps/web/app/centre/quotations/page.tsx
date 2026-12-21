@@ -14,6 +14,7 @@ export const dynamic = "force-dynamic";
 const quotationBookUrl = "/admin/documents?group=SALES&type=QUOTATION";
 const createQuotationUrl = `${quotationBookUrl}#business-document-create`;
 const businessDate = (value: string) => new Date(`${value}T00:00:00Z`).toLocaleDateString("en-KE", { timeZone: "Africa/Nairobi" });
+const quotationHref = (documentNumber: string) => `${quotationBookUrl}&q=${encodeURIComponent(documentNumber)}`;
 
 export default async function BusinessQuotationDeskPage() {
   const context = await requireAuthorizedPermission("settings.manage");
@@ -125,7 +126,7 @@ export default async function BusinessQuotationDeskPage() {
               {recentResult.data.map((quote) => (
                 <article className="quotation-desk-row" key={quote.id}>
                   <div className="quotation-desk-reference">
-                    <strong>{quote.document_number}</strong>
+                    <Link className="quotation-desk-expiring-link" href={quotationHref(quote.document_number)}>{quote.document_number}</Link>
                     <span>{quote.customer_name || "Customer not recorded"}</span>
                   </div>
                   <div className="quotation-desk-dates">
