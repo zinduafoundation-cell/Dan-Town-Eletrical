@@ -7,6 +7,7 @@ import { businessDocumentGroups, businessDocumentStatuses, businessDocumentTypes
 import { businessDocumentInputSchema } from "@/lib/documents/business-document-input";
 import { calculateBusinessDocumentAmounts } from "@/lib/documents/business-document-amounts";
 import { resolveCatalogueLineItems } from "@/lib/documents/catalogue-line-items";
+import { parseBusinessDocumentDateRange, parseBusinessDocumentSortOrder } from "@/lib/documents/business-document-filters";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -39,6 +40,9 @@ export async function GET(request: Request) {
     const type = params.get("type");
     const status = params.get("status");
     const yearText = params.get("year");
+    const from = params.get("from") ?? "";
+    const to = params.get("to") ?? "";
+    const sort = params.get("sort") ?? "newest";
     const validGroup = businessDocumentGroups.find((entry) => entry.value === group)?.value;
     const validType = businessDocumentTypes.find((entry) => entry.value === type)?.value;
     const validStatus = businessDocumentStatuses.find((entry) => entry.value === status)?.value;
@@ -47,16 +51,22 @@ export async function GET(request: Request) {
     if (status && !validStatus) return NextResponse.json({ error: "Choose a valid document status." }, { status: 400 });
     const year = yearText ? Number.parseInt(yearText, 10) : null;
     if (yearText && (!year || year < 2000 || year > 2200)) return NextResponse.json({ error: "Choose a valid financial year." }, { status: 400 });
+    const dateRange = parseBusinessDocumentDateRange(from, to);
+    if (!dateRange.ok) return NextResponse.json({ error: dateRange.error }, { status: 400 });
+    const sortOrder = parseBusinessDocumentSortOrder(sort);
+    if (!sortOrder) return NextResponse.json({ error: "Choose a valid document sort order." }, { status: 400 });
 
     let query = supabase.from("business_documents").select(documentFields, { count: "exact" })
-      .order("issue_date", { ascending: false })
-      .order("created_at", { ascending: false })
+      .order("issue_date", { ascending: sortOrder === "oldest" })
+      .order("created_at", { ascending: sortOrder === "oldest" })
       .range((page - 1) * pageSize, page * pageSize - 1);
     if (search) query = query.or(`document_number.ilike.%${search}%,document_title.ilike.%${search}%,customer_name.ilike.%${search}%,related_reference.ilike.%${search}%`);
     if (validGroup) query = query.eq("document_group", validGroup);
     if (validType) query = query.eq("document_type", validType);
     if (validStatus) query = query.eq("document_status", validStatus);
     if (year) query = query.eq("financial_year", year);
+    if (from) query = query.gte("issue_date", from);
+    if (to) query = query.lte("issue_date", to);
     const { data, count, error } = await query;
     if (error) throw error;
     return NextResponse.json({ data: data ?? [], pagination: { page, pageSize, total: count ?? 0 } });

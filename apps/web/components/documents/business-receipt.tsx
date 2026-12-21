@@ -1,11 +1,14 @@
 import Image from "next/image";
 import type { CSSProperties } from "react";
+import type { BusinessDocumentType } from "@dantown/database";
 import type { BusinessDocumentSettings } from "@/lib/documents/business-document-settings";
+import { isVerifiedBusinessPaymentReceipt } from "@/lib/documents/business-receipt";
 
 export type BusinessReceiptLine = { name: string; sku?: string | null; quantity: number; total: number };
 
 export function BusinessReceipt({
   settings,
+  variant = "OTHER",
   title = "Receipt",
   reference,
   date,
@@ -30,6 +33,7 @@ export function BusinessReceipt({
   total,
 }: {
   settings: BusinessDocumentSettings;
+  variant?: BusinessDocumentType;
   title?: string;
   reference: string;
   date: string;
@@ -54,21 +58,26 @@ export function BusinessReceipt({
   total: number;
 }) {
   const currency = (amount: number) => `KSh ${amount.toLocaleString("en-KE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const verifiedReceipt = isVerifiedBusinessPaymentReceipt(variant, relatedReference);
+  const documentClass = variant.toLowerCase().replaceAll("_", "-");
   return (
-    <article className="business-receipt" data-paper-size={settings.paperSize} style={{ "--document-accent": settings.accentColor } as CSSProperties}>
+    <article className={`business-receipt business-receipt--${documentClass}`} data-document-type={variant} data-paper-size={settings.paperSize} style={{ "--document-accent": settings.accentColor } as CSSProperties}>
       <header className="business-receipt-header">
         {settings.logoUrl && <Image src={settings.logoUrl} alt="" width={72} height={72} unoptimized />}
-        <h2>{settings.businessName}</h2>
-        {settings.branchName && <p>{settings.branchName}</p>}
-        <p>{settings.address}</p>
-        {settings.country !== "Kenya" && <p>{settings.country}</p>}
-        {settings.phone && <p>{settings.phone}</p>}
-        {settings.email && <p>{settings.email}</p>}
-        {settings.registrationNumber && <p>Registration No: {settings.registrationNumber}</p>}
-        {settings.kraPin && <p>KRA PIN: {settings.kraPin}</p>}
-        {taxPin && <p>Customer / supplier PIN: {taxPin}</p>}
+        <div className="business-receipt-identity">
+          <h2>{settings.businessName}</h2>
+          {settings.branchName && <p>{settings.branchName}</p>}
+          <p>{settings.address}</p>
+          {settings.country !== "Kenya" && <p>{settings.country}</p>}
+          {settings.phone && <p>{settings.phone}</p>}
+          {settings.email && <p>{settings.email}</p>}
+          {settings.registrationNumber && <p>Registration No: {settings.registrationNumber}</p>}
+          {settings.kraPin && <p>KRA PIN: {settings.kraPin}</p>}
+          {taxPin && <p>Customer / supplier PIN: {taxPin}</p>}
+        </div>
       </header>
       <div className="business-receipt-title">
+        {verifiedReceipt && <strong className="business-receipt-verified">Payment received · verified</strong>}
         <strong>{title}</strong>
         <span>{reference}</span>
         <span>{date}</span>
@@ -80,12 +89,17 @@ export function BusinessReceipt({
         {paymentTerms && <p><span>Payment terms</span><strong>{paymentTerms}</strong></p>}
       </div>}
       <div className="business-receipt-lines">
-        {lines.map((line, index) => (
-          <div className="business-receipt-line" key={`${line.name}-${index}`}>
-            <span>{line.quantity} × {line.name}{settings.showItemSkus && line.sku && <small>SKU {line.sku}</small>}</span>
-            <strong>{currency(line.total)}</strong>
-          </div>
-        ))}
+        <table>
+          <thead><tr><th>Description</th><th>Qty</th><th>Unit</th><th>Amount</th></tr></thead>
+          <tbody>{lines.map((line, index) => (
+            <tr key={`${line.name}-${index}`}>
+              <td>{line.name}{settings.showItemSkus && line.sku && <small>SKU {line.sku}</small>}</td>
+              <td>{line.quantity}</td>
+              <td>{currency(line.quantity ? line.total / line.quantity : line.total)}</td>
+              <td>{currency(line.total)}</td>
+            </tr>
+          ))}</tbody>
+        </table>
       </div>
       {showTotals && <div className="business-receipt-totals">
         {subtotal !== undefined && <p><span>Subtotal</span><strong>{currency(subtotal)}</strong></p>}
@@ -101,6 +115,12 @@ export function BusinessReceipt({
         {preparedBy && <p><span>Prepared by</span><strong>{preparedBy}</strong></p>}
         {checkedBy && <p><span>Checked by</span><strong>{checkedBy}</strong></p>}
         {approvedBy && <p><span>Approved by</span><strong>{approvedBy}</strong></p>}
+      </div>}
+      {variant === "QUOTATION" && <div className="business-document-acceptance">
+        <strong>Customer acceptance</strong>
+        <p>Accepted by: <span /></p>
+        <p>Signature: <span /></p>
+        <p>Date: <span /></p>
       </div>}
       <footer className="business-receipt-footer">{settings.footer}</footer>
     </article>

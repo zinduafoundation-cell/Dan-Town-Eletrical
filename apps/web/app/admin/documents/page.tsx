@@ -5,13 +5,14 @@ import { requireAuthorizedPermission } from "@/lib/auth/server";
 import { createSupabaseServiceClient } from "@/lib/supabase/server";
 import { businessDocumentGroups, businessDocumentStatuses, businessDocumentTypes } from "@/lib/documents/business-document-types";
 import { loadBusinessConfiguration } from "@/lib/settings/business-configuration";
+import { parseBusinessDocumentDateRange } from "@/lib/documents/business-document-filters";
 
 export const dynamic = "force-dynamic";
 
 export default async function BusinessDocumentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string | string[]; group?: string | string[]; type?: string | string[]; status?: string | string[]; year?: string | string[]; page?: string | string[] }>;
+  searchParams: Promise<{ q?: string | string[]; group?: string | string[]; type?: string | string[]; status?: string | string[]; year?: string | string[]; from?: string | string[]; to?: string | string[]; sort?: string | string[]; page?: string | string[] }>;
 }) {
   const context = await requireAuthorizedPermission("settings.manage");
   const params = await searchParams;
@@ -25,6 +26,12 @@ export default async function BusinessDocumentsPage({
   const yearValue = first(params.year);
   const yearNumber = Number.parseInt(yearValue, 10);
   const year = yearValue && Number.isInteger(yearNumber) && yearNumber >= 2000 && yearNumber <= 2200 ? String(yearNumber) : "";
+  const requestedFrom = first(params.from);
+  const requestedTo = first(params.to);
+  const dateRange = parseBusinessDocumentDateRange(requestedFrom, requestedTo);
+  if (!dateRange.ok) throw new Error(dateRange.error);
+  const { from, to } = dateRange;
+  const sort = first(params.sort) === "oldest" ? "oldest" : "newest";
   const pageValue = Number.parseInt(first(params.page) || "1", 10);
   const page = Number.isInteger(pageValue) && pageValue > 0 ? Math.min(pageValue, 100000) : 1;
   const queryText = first(params.q).trim().replace(/[^a-z\d ._/-]/gi, "").slice(0, 80);
@@ -32,18 +39,29 @@ export default async function BusinessDocumentsPage({
   const supabase = createSupabaseServiceClient();
   let query = supabase.from("business_documents")
     .select("id,document_number,document_type,document_group,document_title,document_status,counterparty_type,customer_name,customer_contact,issue_date,due_date,payment_method,payment_terms,currency,line_items,subtotal,discount,tax,total,notes,terms_and_conditions,tax_pin,related_reference,related_document_id,prepared_by,checked_by,approved_by,financial_year,created_by,updated_by,created_at", { count: "exact" })
-    .order("issue_date", { ascending: false })
-    .order("created_at", { ascending: false })
+    .order("issue_date", { ascending: sort === "oldest" })
+    .order("created_at", { ascending: sort === "oldest" })
     .range((page - 1) * pageSize, page * pageSize - 1);
   if (queryText) query = query.or(`document_number.ilike.%${queryText}%,document_title.ilike.%${queryText}%,customer_name.ilike.%${queryText}%,related_reference.ilike.%${queryText}%`);
   if (group) query = query.eq("document_group", group);
   if (type) query = query.eq("document_type", type);
   if (status) query = query.eq("document_status", status);
   if (year) query = query.eq("financial_year", Number(year));
+  if (from) query = query.gte("issue_date", from);
+  if (to) query = query.lte("issue_date", to);
 
-  const [{ data: documents, count, error: documentsError }, configuration] = await Promise.all([
+  const statisticsQuery = Promise.all([
+    supabase.from("business_documents").select("id", { count: "exact", head: true }),
+    supabase.from("business_documents").select("id", { count: "exact", head: true }).eq("document_status", "DRAFT"),
+    supabase.from("business_documents").select("id", { count: "exact", head: true }).eq("document_status", "PENDING_APPROVAL"),
+    supabase.from("business_documents").select("id", { count: "exact", head: true }).eq("document_type", "QUOTATION"),
+    supabase.from("business_documents").select("id", { count: "exact", head: true }).eq("document_type", "INVOICE"),
+    supabase.from("business_documents").select("id", { count: "exact", head: true }).eq("document_type", "RECEIPT"),
+  ]);
+  const [{ data: documents, count, error: documentsError }, configuration, statisticsQueries] = await Promise.all([
     query,
     loadBusinessConfiguration(),
+    statisticsQuery,
   ]);
   if (documentsError) {
     console.error("Unable to load business documents in Centre:", documentsError.message);
@@ -62,6 +80,19 @@ export default async function BusinessDocumentsPage({
     throw new Error("Document audit history could not be loaded.");
   }
   const settings = configuration.documentSettings;
+  const statisticsError = statisticsQueries.find((result) => result.error)?.error;
+  if (statisticsError) {
+    console.error("Unable to load business document dashboard statistics:", statisticsError.message);
+    throw new Error("Business document dashboard statistics could not be loaded.");
+  }
+  const statistics = {
+    total: statisticsQueries[0].count ?? 0,
+    drafts: statisticsQueries[1].count ?? 0,
+    awaitingApproval: statisticsQueries[2].count ?? 0,
+    quotations: statisticsQueries[3].count ?? 0,
+    invoices: statisticsQueries[4].count ?? 0,
+    receipts: statisticsQueries[5].count ?? 0,
+  };
 
   return (
     <PortalShell
@@ -81,8 +112,9 @@ export default async function BusinessDocumentsPage({
         initialDocuments={documentRows}
         initialEvents={(events ?? []) as BusinessDocumentEvent[]}
         settings={settings}
-        filters={{ q: queryText, group, type, status, year, page }}
+        filters={{ q: queryText, group, type, status, year, from, to, sort, page }}
         total={count ?? 0}
+        statistics={statistics}
       />
     </PortalShell>
   );

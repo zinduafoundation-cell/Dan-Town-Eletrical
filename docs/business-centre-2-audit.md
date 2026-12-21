@@ -63,9 +63,35 @@ no production business records were modified during this audit.
   send customer messages or alter marketing consent.
 - Added a centralized Centre dashboard for upcoming, overdue, and recently
   resolved follow-ups with direct links back to the quotation book.
+- Redesigned the document register entry point with live record totals,
+  collapsible category/type navigation, an anchored create action, date-range
+  filtering, and newest/oldest sorting. Invoice counts are document counts,
+  not paid/unpaid balances.
+- Added distinct print-preview styling for quotations, invoices, verified
+  payment receipts, delivery notes, purchase orders, and credit/debit notes.
+  The paid/verified receipt banner is shown only when the document is a receipt
+  tied to the payment UUID format used by the verified-payment receipt function.
 
 The quotation catalogue, numbering, and follow-up migrations were applied to
 the linked Supabase database after the application build and tests passed.
+This design increment uses the existing schema and did not add a migration.
+
+## Remaining work in the redesign brief
+
+- The existing business-document schema does not record invoice payment
+  allocations, outstanding balances, serial-number selections, customer
+  addresses, dispatched-versus-ordered quantities, customer acceptance, or
+  supplier receiving state. Those values must not be presented as if known.
+- The redesign adds distinct visual treatments for the major sales and
+  procurement document families; the remaining specialized document types
+  still use the shared printable layout.
+- The current print action uses browser print / Save as PDF. A separate
+  generated PDF download, page numbering, and secure customer share workflow
+  are not implemented here. No placeholder download, email, or WhatsApp action
+  was added.
+- The guided multi-step creation wizard, server-side product-name search within
+  historical line snapshots, staff-specific granular permissions, and mobile
+  visual regression tests remain future increments.
 
 ## Recommended implementation order
 

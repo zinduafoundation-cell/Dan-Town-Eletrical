@@ -26,7 +26,23 @@ type SourceRecord = {
   tax: number;
   lines: Array<{ name: string; sku: string | null; quantity: number; unitPrice: number }>;
 };
-type SearchFilters = { q: string; group: string; type: string; status: string; year: string; page: number };
+type SearchFilters = { q: string; group: string; type: string; status: string; year: string; from: string; to: string; sort: "newest" | "oldest"; page: number };
+type BusinessDocumentStatistics = {
+  total: number;
+  drafts: number;
+  awaitingApproval: number;
+  quotations: number;
+  invoices: number;
+  receipts: number;
+};
+
+const documentNavigationGroups = [
+  { title: "Sales documents", groups: ["SALES"] as const },
+  { title: "Purchasing documents", groups: ["PURCHASES"] as const },
+  { title: "Delivery and inventory", groups: ["INVENTORY"] as const },
+  { title: "Business records", groups: ["PARTIES", "ADMINISTRATION", "COMPLIANCE"] as const },
+  { title: "Finance and reporting", groups: ["FINANCE", "REPORTS", "ARCHIVE"] as const },
+] as const;
 
 const allowedNextStatus: Record<BusinessDocument["document_status"], BusinessDocument["document_status"][]> = {
   DRAFT: ["PENDING_APPROVAL", "APPROVED", "SENT", "CONFIRMED", "CANCELLED", "ARCHIVED"],
@@ -85,6 +101,9 @@ function documentUrl(filters: SearchFilters, page: number) {
   if (filters.type) params.set("type", filters.type);
   if (filters.status) params.set("status", filters.status);
   if (filters.year) params.set("year", filters.year);
+  if (filters.from) params.set("from", filters.from);
+  if (filters.to) params.set("to", filters.to);
+  if (filters.sort === "oldest") params.set("sort", filters.sort);
   if (page > 1) params.set("page", String(page));
   return `/admin/documents${params.size ? `?${params.toString()}` : ""}`;
 }
@@ -95,12 +114,14 @@ export function BusinessDocumentsWorkspace({
   settings,
   filters,
   total,
+  statistics,
 }: {
   initialDocuments: BusinessDocument[];
   initialEvents: BusinessDocumentEvent[];
   settings: BusinessDocumentSettings;
   filters: SearchFilters;
   total: number;
+  statistics: BusinessDocumentStatistics;
 }) {
   const [documents, setDocuments] = useState(initialDocuments);
   const [events, setEvents] = useState(initialEvents);
@@ -466,22 +487,47 @@ export function BusinessDocumentsWorkspace({
       <div className="business-documents-toolbar no-print">
         <div><p className="eyebrow">Dantown Centre · Business documents</p><h2>Business document register</h2><p>Manage real saved records by business area. Numbering and status history are recorded by the database.</p></div>
         <div className="business-documents-toolbar-actions">
+          <Link className="button button-primary" href="#business-document-create">Create new document</Link>
           <Link className="button button-secondary" href="/admin/documents/followups">Quotation follow-ups</Link>
           <Link className="button button-secondary" href="/admin/settings/documents">Business identity & print settings</Link>
         </div>
       </div>
+      <section className="business-document-statistics no-print" aria-label="Business document totals">
+        <article><span>All records</span><strong>{statistics.total.toLocaleString()}</strong></article>
+        <article><span>Drafts</span><strong>{statistics.drafts.toLocaleString()}</strong></article>
+        <article><span>Awaiting approval</span><strong>{statistics.awaitingApproval.toLocaleString()}</strong></article>
+        <article><span>Quotations</span><strong>{statistics.quotations.toLocaleString()}</strong></article>
+        <article><span>Sales invoices</span><strong>{statistics.invoices.toLocaleString()}</strong></article>
+        <article><span>Verified receipts</span><strong>{statistics.receipts.toLocaleString()}</strong></article>
+      </section>
       <div className="business-document-truth-note no-print">
-        This workspace creates document records and printable drafts. It does not record payments, change stock, create orders, file KRA/eTIMS returns, or certify legal compliance. Payment receipts are available only from confirmed transactions.
+        This workspace creates document records and printable drafts. Invoice totals are not payment balances. It does not record payments, change stock, create orders, file KRA/eTIMS returns, or certify legal compliance. Receipts are generated only from verified successful payments.
       </div>
       {message && <p className="catalog-manager-message no-print" role="status">{message}</p>}
 
-      <section className="business-document-groups no-print" aria-label="Business document sections">
-        {businessDocumentGroups.map((group) => (
-          <Link className={filters.group === group.value ? "is-active" : ""} href={documentUrl({ ...filters, group: filters.group === group.value ? "" : group.value }, 1)} key={group.value}>
-            <strong>{group.label}</strong><small>{group.description}</small>
-          </Link>
+      <nav className="business-document-groups no-print" aria-label="Business document categories">
+        {documentNavigationGroups.map((category) => (
+          <details className="business-document-category" key={category.title}>
+            <summary>{category.title}</summary>
+            <div>
+              {category.groups.map((groupCode) => {
+                const group = businessDocumentGroups.find((item) => item.value === groupCode);
+                const types = businessDocumentTypes.filter((item) => item.group === groupCode);
+                return (
+                  <section key={groupCode}>
+                    <Link href={documentUrl({ ...filters, group: groupCode, type: "" }, 1)}>{group?.label ?? groupCode}</Link>
+                    <ul>{types.map((type) => (
+                      <li key={type.value}>
+                        <Link href={documentUrl({ ...filters, group: groupCode, type: type.value }, 1)}>{type.label}</Link>
+                      </li>
+                    ))}</ul>
+                  </section>
+                );
+              })}
+            </div>
+          </details>
         ))}
-      </section>
+      </nav>
 
       <form className="business-document-search no-print" action="/admin/documents" method="get">
         {filters.group && <input type="hidden" name="group" value={filters.group} />}
@@ -489,12 +535,15 @@ export function BusinessDocumentsWorkspace({
         <label>Document type<select name="type" defaultValue={filters.type}><option value="">All document types</option>{businessDocumentTypes.filter((item) => !filters.group || item.group === filters.group).map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</select></label>
         <label>Status<select name="status" defaultValue={filters.status}><option value="">All statuses</option>{businessDocumentStatuses.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}</select></label>
         <label>Year<input name="year" type="number" min="2000" max="2200" defaultValue={filters.year} placeholder="YYYY" /></label>
+        <label>Issue date from<input name="from" type="date" defaultValue={filters.from} /></label>
+        <label>Issue date to<input name="to" type="date" defaultValue={filters.to} /></label>
+        <label>Sort by<select name="sort" defaultValue={filters.sort}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label>
         <button className="button button-primary" type="submit">Search documents</button>
-        {(filters.q || filters.type || filters.status || filters.year) && <Link href={documentUrl({ ...filters, q: "", type: "", status: "", year: "" }, 1)}>Clear filters</Link>}
+        {(filters.q || filters.type || filters.status || filters.year || filters.from || filters.to || filters.sort === "oldest") && <Link href={documentUrl({ ...filters, q: "", type: "", status: "", year: "", from: "", to: "", sort: "newest" }, 1)}>Clear filters</Link>}
       </form>
 
       <div className="business-documents-grid">
-        <form className="business-document-form no-print" onSubmit={createDocument}>
+        <form id="business-document-create" className="business-document-form no-print" onSubmit={createDocument}>
           <section>
             <h2>{isEditing ? `Edit draft ${selected?.document_number ?? ""}` : "Create a document record"}</h2>
             <p className="business-document-safety-note">Sequential number is assigned on save. The record starts as a draft; approval does not post a payment or stock transaction.</p>
@@ -678,6 +727,7 @@ export function BusinessDocumentsWorkspace({
         {selected && <section className="business-document-print-area">
           <BusinessReceipt
             settings={settings}
+            variant={selected.document_type}
             title={titleFor(selected.document_type, selected.document_title)}
             reference={selected.document_number}
             date={formatBusinessDocumentDate(selected.issue_date, settings)}
