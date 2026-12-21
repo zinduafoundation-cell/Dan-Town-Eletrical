@@ -11,13 +11,13 @@ export default async function SystemHealthPage() {
   if (!(await hasBusinessCenterAccess(context.userId))) redirect("/403");
   return (
     <PortalShell
-      title="System Health & Self-Repair"
-      description="Inspect platform health, review issues, and verify approved safe repairs."
+      title="Security & System Intelligence Centre"
+      description="Review live web-security headers, inspect platform health, and verify approved safe repairs."
       roles={context.roles}
       permissions={context.permissions}
       links={[
         { label: "Centre", href: "/centre" },
-        { label: "System Health", href: "/centre/system-health", permission: "settings.manage" },
+        { label: "Security Centre", href: "/centre/system-health", permission: "settings.manage" },
         { label: "Settings", href: "/admin/settings", permission: "settings.manage" },
       ]}
       wide

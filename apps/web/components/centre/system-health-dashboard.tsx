@@ -10,6 +10,7 @@ type HealthIssue = { id: string; run_id: string; check_id: string; area: string;
 type RepairAttempt = { id: string; repair_key: string; status: string; error_summary: string | null; started_at: string; completed_at: string | null };
 type HealthData = { runs: HealthRun[]; issues: HealthIssue[]; repairs: RepairAttempt[]; alerts: Array<{ id: string; issue_id: string | null; title: string; summary: string; severity: "degraded" | "critical"; acknowledged_at: string | null }> };
 type LayoutCheck = { id: string; area: string; label: string; state: HealthState; summary: string; checkedAt: string; durationMs: number };
+type SecurityHeaderCheck = { id: string; label: string; state: HealthState; summary: string };
 
 const scopes = [
   { id: "all", label: "Full system check", icon: Activity },
@@ -57,6 +58,7 @@ function checkCurrentLayout(): LayoutCheck {
 export function SystemHealthDashboard() {
   const [data, setData] = useState<HealthData>({ runs: [], issues: [], repairs: [], alerts: [] });
   const [layoutCheck, setLayoutCheck] = useState<LayoutCheck | null>(null);
+  const [securityHeaderChecks, setSecurityHeaderChecks] = useState<SecurityHeaderCheck[]>([]);
   const [diagnosis, setDiagnosis] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -66,6 +68,41 @@ export function SystemHealthDashboard() {
     const response = await fetch("/api/centre/system-health", { cache: "no-store" });
     const result = await response.json() as { data?: HealthData; error?: string };
     if (!response.ok || !result.data) throw new Error(result.error ?? "Health history could not be loaded.");
+    const policy = response.headers.get("content-security-policy") ?? "";
+    const secureContext = window.location.protocol === "https:";
+    const framingProtected = policy.includes("frame-ancestors 'none'") || response.headers.get("x-frame-options") === "DENY";
+    setSecurityHeaderChecks([
+      {
+        id: "csp",
+        label: "Content Security Policy",
+        state: policy.includes("default-src") && policy.includes("object-src 'none'") ? "healthy" : "degraded",
+        summary: policy
+          ? "A response policy is present; inline scripts remain enabled for current Next.js compatibility."
+          : "No enforcing Content-Security-Policy header was returned by this response.",
+      },
+      {
+        id: "nosniff",
+        label: "MIME sniffing protection",
+        state: response.headers.get("x-content-type-options")?.toLowerCase() === "nosniff" ? "healthy" : "degraded",
+        summary: response.headers.get("x-content-type-options") ?? "X-Content-Type-Options is missing.",
+      },
+      {
+        id: "framing",
+        label: "Clickjacking protection",
+        state: framingProtected ? "healthy" : "degraded",
+        summary: framingProtected ? "Framing is denied by the response policy." : "No frame-ancestors or X-Frame-Options protection was detected.",
+      },
+      {
+        id: "hsts",
+        label: "HTTPS transport policy",
+        state: secureContext
+          ? response.headers.has("strict-transport-security") ? "healthy" : "degraded"
+          : "unknown",
+        summary: secureContext
+          ? response.headers.get("strict-transport-security") ?? "Strict-Transport-Security is missing on HTTPS."
+          : "Not evaluated on local HTTP; this header is expected only on HTTPS.",
+      },
+    ]);
     setData(result.data);
   }
 
@@ -199,6 +236,24 @@ export function SystemHealthDashboard() {
         <article><small>Verified repairs</small><strong>{data.repairs.filter((repair) => repair.status === "verified").length}</strong></article>
         <article><small>Failed repairs</small><strong>{data.repairs.filter((repair) => repair.status === "failed" || repair.status === "rolled_back").length}</strong></article>
         <article><small>Unacknowledged alerts</small><strong>{unacknowledgedAlerts.length}</strong></article>
+      </section>
+
+      <section className={styles.panel} aria-labelledby="security-header-heading">
+        <header className={styles.panelHeader}>
+          <div><p className={styles.eyebrow}>Live response checks</p><h3 id="security-header-heading">Web security headers</h3></div>
+          <span>Measured from the protected health API response</span>
+        </header>
+        {securityHeaderChecks.length ? (
+          <div className={styles.checkList}>
+            {securityHeaderChecks.map((check) => (
+              <article key={check.id} className={styles.checkRow}>
+                <span className={`${styles.checkIcon} ${styles[check.state]}`}><StateIcon state={check.state} /></span>
+                <div><strong>{check.label}</strong><p>{check.summary}</p></div>
+                <small>{check.state}</small>
+              </article>
+            ))}
+          </div>
+        ) : <p className={styles.empty}>Security response headers will be checked when the health history loads.</p>}
       </section>
 
       {unacknowledgedAlerts.length > 0 && <section className={styles.criticalAlerts} role="alert" aria-live="assertive" aria-labelledby="health-alert-heading">

@@ -31,11 +31,11 @@ const portalNavigationGroups: PortalNavigationItem[] = [
     ],
   },
   {
-    label: "System Health",
+    label: "Security & System Intelligence",
     href: "/centre/system-health",
     icon: "Activity",
     children: [
-      { label: "Health Checkup", href: "/centre/system-health", icon: "Activity", permission: "settings.manage" },
+      { label: "Security & Health Checkup", href: "/centre/system-health", icon: "Activity", permission: "settings.manage" },
     ],
   },
   {

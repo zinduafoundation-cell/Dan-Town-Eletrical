@@ -62,8 +62,7 @@ export async function PUT(request: NextRequest) {
           user_id: user.id,
           name: input.fullName,
           email: input.email || user.email || null,
-          phone: input.phone,
-          status: "ACTIVE"
+          phone: input.phone
         },
         { onConflict: "user_id" }
       )
