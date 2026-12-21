@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { businessDocumentInputSchema } from "./business-document-input";
+import { businessDocumentDraftEditSchema, businessDocumentInputSchema } from "./business-document-input";
 
 const validQuotation = {
   documentType: "QUOTATION",
@@ -27,6 +27,13 @@ const validQuotation = {
 describe("business document input validation", () => {
   it("accepts a complete editable quotation draft", () => {
     expect(businessDocumentInputSchema.safeParse(validQuotation).success).toBe(true);
+  });
+
+  it("requires a positive integer version for draft edits", () => {
+    expect(businessDocumentDraftEditSchema.safeParse({ ...validQuotation, expectedVersion: 1 }).success).toBe(true);
+    expect(businessDocumentDraftEditSchema.safeParse(validQuotation).success).toBe(false);
+    expect(businessDocumentDraftEditSchema.safeParse({ ...validQuotation, expectedVersion: 0 }).success).toBe(false);
+    expect(businessDocumentDraftEditSchema.safeParse({ ...validQuotation, expectedVersion: 1.5 }).success).toBe(false);
   });
 
   it("accepts a catalogue product reference and rejects malformed product IDs", () => {

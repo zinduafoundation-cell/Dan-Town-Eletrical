@@ -127,6 +127,7 @@ export function BusinessDocumentsWorkspace({
   const [events, setEvents] = useState(initialEvents);
   const [selectedId, setSelectedId] = useState<string | null>(initialDocuments[0]?.id ?? null);
   const [editingDocumentId, setEditingDocumentId] = useState<string | null>(null);
+  const [editingVersion, setEditingVersion] = useState<number | null>(null);
   const selected = documents.find((document) => document.id === selectedId) ?? null;
   const isEditing = editingDocumentId !== null;
   const [documentType, setDocumentType] = useState<BusinessDocumentType>("QUOTATION");
@@ -211,6 +212,7 @@ export function BusinessDocumentsWorkspace({
 
   function resetForm() {
     setEditingDocumentId(null);
+    setEditingVersion(null);
     setDocumentType("QUOTATION");
     setDocumentTitle("");
     setCounterpartyType("CUSTOMER");
@@ -275,6 +277,10 @@ export function BusinessDocumentsWorkspace({
 
   async function createDocument(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isEditing && editingVersion === null) {
+      setMessage("The draft version is missing. Cancel this edit and reload the latest draft before saving.");
+      return;
+    }
     setSaving(true);
     setMessage("");
     try {
@@ -283,6 +289,7 @@ export function BusinessDocumentsWorkspace({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           documentType,
+          ...(isEditing ? { expectedVersion: editingVersion } : {}),
           documentTitle: documentTitle.trim() || null,
           counterpartyType,
           customerName: customerName.trim() || null,
@@ -377,6 +384,7 @@ export function BusinessDocumentsWorkspace({
       unitPrice: line.unit_price,
     })) : [{ productId: null, name: "", sku: "", quantity: 1, unitPrice: 0 }]);
     setEditingDocumentId(selected.id);
+    setEditingVersion(selected.version);
     setMessage(`Editing draft ${selected.document_number}. Its type, issue date, and source links remain fixed so the assigned number and origin stay valid.`);
   }
 

@@ -38,7 +38,7 @@ export default async function BusinessDocumentsPage({
   const pageSize = 50;
   const supabase = createSupabaseServiceClient();
   let query = supabase.from("business_documents")
-    .select("id,document_number,document_type,document_group,document_title,document_status,counterparty_type,customer_name,customer_contact,issue_date,due_date,payment_method,payment_terms,currency,line_items,subtotal,discount,tax,total,notes,terms_and_conditions,tax_pin,related_reference,related_document_id,prepared_by,checked_by,approved_by,financial_year,created_by,updated_by,created_at", { count: "exact" })
+    .select("id,version,document_number,document_type,document_group,document_title,document_status,counterparty_type,customer_name,customer_contact,issue_date,due_date,payment_method,payment_terms,currency,line_items,subtotal,discount,tax,total,notes,terms_and_conditions,tax_pin,related_reference,related_document_id,prepared_by,checked_by,approved_by,financial_year,created_by,updated_by,created_at", { count: "exact" })
     .order("issue_date", { ascending: sort === "oldest" })
     .order("created_at", { ascending: sort === "oldest" })
     .range((page - 1) * pageSize, page * pageSize - 1);

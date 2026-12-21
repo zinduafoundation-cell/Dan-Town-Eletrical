@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getPermissionGuard } from "@/lib/auth/server";
 import { createSupabaseServiceClient } from "@/lib/supabase/server";
-import { businessDocumentInputSchema } from "@/lib/documents/business-document-input";
+import { businessDocumentDraftEditSchema } from "@/lib/documents/business-document-input";
 import { getBusinessDocumentType } from "@/lib/documents/business-document-types";
 import { calculateBusinessDocumentAmounts } from "@/lib/documents/business-document-amounts";
 import { resolveCatalogueLineItems } from "@/lib/documents/catalogue-line-items";
@@ -27,7 +27,7 @@ export async function PATCH(
       }
       throw error;
     }
-    const parsed = businessDocumentInputSchema.safeParse(input);
+    const parsed = businessDocumentDraftEditSchema.safeParse(input);
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Check the document details." }, { status: 400 });
     }
@@ -47,7 +47,7 @@ export async function PATCH(
     if (!type || type.sourceOnly) {
       return NextResponse.json({ error: "Payment documents and unsupported types cannot be edited as standalone drafts." }, { status: 409 });
     }
-    const document = parsed.data;
+    const { expectedVersion, ...document } = parsed.data;
     if (
       document.documentType !== existing.document_type
       || document.issueDate !== existing.issue_date
@@ -74,17 +74,20 @@ export async function PATCH(
     const amountResult = calculateBusinessDocumentAmounts(resolvedLines, document.discount, document.tax);
     if (amountResult.ok === false) return NextResponse.json({ error: amountResult.error }, { status: 400 });
 
-    const { data, error } = await supabase.rpc("update_business_document_draft", {
+    const { data, error } = await supabase.rpc("update_business_document_draft_versioned", {
       target_document_id: parsedId.data,
       document_data: {
         ...document,
         lineItems: resolvedLines.map(({ productId, name, sku, quantity, unitPrice }) => ({ productId, name, sku, quantity, unitPrice })),
       },
       actor_user_id: guard.context?.userId === "dev-bypass-user" ? null : guard.context?.userId ?? null,
+      expected_version: expectedVersion,
     });
     if (error) {
       if (error.message.includes("not found")) return NextResponse.json({ error: error.message }, { status: 404 });
-      if (error.message.includes("Only draft")) return NextResponse.json({ error: error.message }, { status: 409 });
+      if (error.message.includes("Only draft") || error.message.includes("changed by another user")) {
+        return NextResponse.json({ error: error.message }, { status: 409 });
+      }
       if (/Document (details|line items|amounts|total)/i.test(error.message)) {
         return NextResponse.json({ error: error.message }, { status: 400 });
       }

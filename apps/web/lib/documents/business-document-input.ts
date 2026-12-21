@@ -65,4 +65,8 @@ export const businessDocumentInputSchema = z.object({
   }
 });
 
+export const businessDocumentDraftEditSchema = businessDocumentInputSchema.extend({
+  expectedVersion: z.number().int().positive(),
+});
+
 export type BusinessDocumentInput = z.infer<typeof businessDocumentInputSchema>;

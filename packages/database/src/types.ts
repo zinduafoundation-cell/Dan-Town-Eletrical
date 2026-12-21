@@ -91,6 +91,7 @@ export type Database = {
       transfer_inventory: { Args: { target_product_id: string; target_source_warehouse_id: string; target_destination_warehouse_id: string; target_quantity: number; target_reference_id: string }; Returns: Json };
       transition_business_document: { Args: { target_document_id: string; target_status: string; transition_note: string; actor_user_id: string | null }; Returns: BusinessDocument };
       update_business_document_draft: { Args: { target_document_id: string; document_data: Json; actor_user_id: string | null }; Returns: BusinessDocument };
+      update_business_document_draft_versioned: { Args: { target_document_id: string; document_data: Json; actor_user_id: string | null; expected_version: number }; Returns: BusinessDocument };
       issue_verified_payment_receipt: { Args: { target_payment_id: string; actor_user_id?: string | null }; Returns: BusinessDocument };
       complete_pos_sale: { Args: { sale_order_number: string; sale_customer_id: string | null; sale_subtotal: number; sale_vat: number; sale_total: number; sale_payment_method: "MPESA" | "CASH" | "CARD" | "BANK_TRANSFER" | "PAY_ON_PICKUP" | "COD"; sale_staff_user_id: string | null; sale_staff_name: string; sale_staff_role: string; sale_items: Json }; Returns: Order };
       complete_pos_cash_sale: { Args: { sale_order_number: string; sale_customer_id: string | null; sale_subtotal: number; sale_vat: number; sale_total: number; sale_staff_user_id: string | null; sale_staff_name: string; sale_staff_role: string; sale_items: Json; sale_cash_received: number }; Returns: Order };
@@ -791,6 +792,7 @@ export type BusinessDocumentGroup = "SALES" | "PURCHASES" | "INVENTORY" | "FINAN
 export type BusinessDocumentStatus = "DRAFT" | "PENDING_APPROVAL" | "APPROVED" | "SENT" | "CONFIRMED" | "PARTIALLY_DELIVERED" | "DELIVERED" | "CANCELLED" | "REVERSED" | "ARCHIVED";
 export type BusinessDocument = {
   id: string;
+  version: number;
   document_number: string;
   document_type: BusinessDocumentType;
   document_group: BusinessDocumentGroup;
@@ -822,8 +824,9 @@ export type BusinessDocument = {
   updated_by: string | null;
   created_at: string;
 };
-export type BusinessDocumentInsert = Omit<BusinessDocument, "id" | "created_at" | "document_number" | "financial_year" | "document_status" | "updated_by"> & {
+export type BusinessDocumentInsert = Omit<BusinessDocument, "id" | "version" | "created_at" | "document_number" | "financial_year" | "document_status" | "updated_by"> & {
   id?: string;
+  version?: number;
   created_at?: string;
   document_number?: string;
   financial_year?: number;

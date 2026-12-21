@@ -86,6 +86,12 @@ This design increment uses the existing schema and did not add a migration.
   not claim acceptance/rejection tracking, conversion, or aggregate quotation
   value because those workflow fields and currency-safe aggregation are not
   present in the current data model.
+- Draft edits now carry an integer document version and are saved through a
+  database function that locks the row, rejects stale versions, updates the
+  audited draft, and increments the version atomically. This prevents
+  simultaneous editors from silently overwriting one another. The migration
+  `20261221130000_business_document_draft_versioning.sql` is required before
+  deploying this increment.
 - The existing business-document schema does not record invoice payment
   allocations, outstanding balances, serial-number selections, customer
   addresses, dispatched-versus-ordered quantities, customer acceptance, or
