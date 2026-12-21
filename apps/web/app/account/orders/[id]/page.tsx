@@ -64,7 +64,7 @@ export default async function AccountOrderDetailPage({ params }: { params: Promi
           <span className="order-status-badge">{getOrderStatusLabel(order.order_status)}</span>
         </div>
         <div className="order-edit-window-banner" style={{ marginBottom: 16 }}>
-          {canModifyOrder ? `This order can still be adjusted until ${expiryLabel}.` : "This order is past the editing window and can no longer be modified."}
+          {canModifyOrder ? `This unpaid order can still be cancelled until ${expiryLabel}.` : "This order can no longer be cancelled from your account."}
         </div>
         <OrderManagementActions orderId={order.id} orderStatus={order.order_status} createdAt={order.created_at} />
         <CustomerOrderReceipt orderId={order.id} enabled={order.payment_status === "SUCCESS"} />

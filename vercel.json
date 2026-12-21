@@ -7,7 +7,6 @@
   "crons": [
     { "path": "/api/internal/customer-notifications/dispatch", "schedule": "0 3 * * *" },
     { "path": "/api/internal/events/dispatch", "schedule": "0 2 * * *" },
-    { "path": "/api/internal/orders/cleanup", "schedule": "15 2 * * *" },
     { "path": "/api/internal/system-health", "schedule": "30 2 * * *" }
   ]
 }

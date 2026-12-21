@@ -15,7 +15,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     const supabase = createSupabaseServiceClient();
     const { data: order, error: lookupError } = await supabase.from("orders").select("id,created_by,sales_channel,order_status,created_at").eq("id", id).maybeSingle();
-    if (lookupError || !order) return NextResponse.json({ error: "Order not found." }, { status: 404 });
+    if (lookupError) {
+      console.error("ORDER CANCELLATION LOOKUP ERROR", lookupError);
+      return NextResponse.json({ error: "Unable to verify this order before cancellation." }, { status: 500 });
+    }
+    if (!order) return NextResponse.json({ error: "Order not found." }, { status: 404 });
     const isPrivileged = context.roles.includes("ADMIN") || context.roles.includes("SALES_MANAGER") || context.roles.includes("STORE_MANAGER") || context.permissions.includes("orders.update");
     if (!isPrivileged && context.userId !== order.created_by) return NextResponse.json({ error: "You cannot cancel this order." }, { status: 403 });
     if (!isPrivileged && !isOrderModifiable(order.order_status, order.created_at)) {
@@ -23,7 +27,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
 
     const { data: cancelled, error } = await supabase.rpc("release_online_order", { order_id: id, release_reason: body.data.reason || "Order cancelled by customer" });
-    if (error || !cancelled) return NextResponse.json({ error: error?.message || "Unable to cancel order." }, { status: 400 });
+    if (error || !cancelled) {
+      if (error?.message.includes("ORDER_CANNOT_BE_CANCELLED")) {
+        return NextResponse.json({ error: "This order is paid, being fulfilled, or otherwise no longer eligible for cancellation. Use the refund or return workflow when applicable." }, { status: 409 });
+      }
+      return NextResponse.json({ error: "Unable to cancel order." }, { status: error ? 400 : 500 });
+    }
 
     const { error: auditError } = await supabase.from("audit_logs").insert({
       user_id: context.userId === "dev-bypass-user" ? null : context.userId,
@@ -43,7 +52,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     if (order.created_by) {
       const notificationTitle = "Order status updated";
-      const notificationBody = `Your order ${cancelled.order_number ?? order.id} has been cancelled. It will be removed automatically after 6 hours.`;
+      const notificationBody = `Your order ${cancelled.order_number ?? order.id} has been cancelled. Your order history will remain available.`;
       const { error: notificationError } = await supabase.from("notifications").insert({
         user_id: order.created_by,
         type: "ORDER",

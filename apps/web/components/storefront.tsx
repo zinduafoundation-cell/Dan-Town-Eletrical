@@ -18,6 +18,7 @@ import { SearchForm } from "@/components/search-form";
 import { PublicGuidance } from "@/components/public-guidance";
 import { DantownOpeningExperience } from "@/components/dantown-opening-experience";
 import { FloatingSupportHub } from "@/components/floating-support-hub";
+import { SmartResumeNotice } from "@/components/smart-resume-notice";
 import { defaultAccountLinks, storefrontPrimaryLinks } from "./account-navigation";
 import { ProductCardImage } from "@/components/product-card-image";
 
@@ -171,6 +172,7 @@ export function StorefrontShell({
         </details>
       </div>
 
+      <SmartResumeNotice />
       {children}
 
       <DantownOpeningExperience />
@@ -263,10 +265,12 @@ type ProductCardData = StoreProduct | CatalogProduct;
 
 export function ProductCard({
   product,
-  currentTimestamp = 0
+  currentTimestamp = 0,
+  imagePriority = false
 }: {
   product: ProductCardData;
   currentTimestamp?: number;
+  imagePriority?: boolean;
 }) {
   const isCatalogProduct = "retail_price" in product;
 
@@ -314,7 +318,7 @@ export function ProductCard({
   return (
     <article className="store-product-card">
       <div className="product-art" style={{ backgroundColor: categoryColor }}>
-        {isCatalogProduct && <ProductCardImage src={product.primary_image} alt={`${product.name} product image`} />}
+        {isCatalogProduct && <ProductCardImage src={product.primary_image} alt={`${product.name} product image`} priority={imagePriority} />}
         {!isCatalogProduct && product.badge && (
           <span className="product-tag">{product.badge}</span>
         )}

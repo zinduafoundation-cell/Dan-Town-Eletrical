@@ -1,9 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Clock3, Trash2, XCircle } from "lucide-react";
-import { clearPendingPaymentReminder } from "@/lib/pending-payment";
-import { getOrderEditExpiryLabel, isOrderModifiable } from "@/lib/order-edit-window";
+import { Clock3, XCircle } from "lucide-react";
+import { getOrderEditExpiryLabel, isOrderCancellableStatus, isOrderModifiable } from "@/lib/order-edit-window";
 
 export function OrderManagementActions({
   orderId,
@@ -18,40 +17,40 @@ export function OrderManagementActions({
   isAdmin?: boolean;
   onUpdated?: () => void;
 }) {
-  const [isLoading, setIsLoading] = useState<"cancel" | "delete" | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const canModify = useMemo(() => isOrderModifiable(orderStatus, createdAt), [orderStatus, createdAt]);
+  const canCancel = useMemo(
+    () => isOrderCancellableStatus(orderStatus) && (canModify || isAdmin),
+    [canModify, isAdmin, orderStatus]
+  );
   const expiryLabel = useMemo(() => getOrderEditExpiryLabel(createdAt), [createdAt]);
 
-  async function runAction(path: string, action: "cancel" | "delete") {
+  async function cancelOrder() {
     try {
-      setIsLoading(action);
+      setIsLoading(true);
       setError(null);
       setMessage(null);
 
-      const response = await fetch(path, {
-        method: action === "cancel" ? "POST" : "DELETE",
+      const response = await fetch(`/api/orders/${orderId}/cancel`, {
+        method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: action === "cancel" ? JSON.stringify({ reason: "Customer requested cancellation" }) : undefined,
+        body: JSON.stringify({ reason: "Customer requested cancellation" }),
       });
 
       const payload = await response.json().catch(() => null);
       if (!response.ok) {
-        throw new Error(payload?.error || `Unable to ${action} this order.`);
+        throw new Error(payload?.error || "Unable to cancel this order.");
       }
 
-      if (action === "delete") {
-        clearPendingPaymentReminder();
-      }
-
-      setMessage(action === "cancel" ? "Order cancelled." : "Order deleted.");
+      setMessage("Order cancelled. Your order history is retained.");
       onUpdated?.();
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : "Something went wrong.");
     } finally {
-      setIsLoading(null);
+      setIsLoading(false);
     }
   }
 
@@ -59,33 +58,26 @@ export function OrderManagementActions({
     <div className="order-management-actions">
       <div className="order-management-meta">
         {canModify ? (
-          <span className="order-edit-window"><Clock3 size={14} /> Editable until {expiryLabel}</span>
+          <span className="order-edit-window"><Clock3 size={14} /> Cancellation available until {expiryLabel}</span>
+        ) : isOrderCancellableStatus(orderStatus) ? (
+          <span className="order-edit-window locked">Cancellation window expired</span>
         ) : (
-          <span className="order-edit-window locked">Edit window expired</span>
+          <span className="order-edit-window locked">Cancellation not available for this order status</span>
         )}
       </div>
 
       {message && <p className="order-action-message success">{message}</p>}
       {error && <p className="order-action-message error">{error}</p>}
 
-      {(canModify || isAdmin) && (
+      {canCancel && (
         <div className="order-action-buttons">
           <button
             type="button"
             className="button secondary"
-            onClick={() => runAction(`/api/orders/${orderId}/cancel`, "cancel")}
-            disabled={isLoading !== null || (!canModify && !isAdmin)}
+            onClick={cancelOrder}
+            disabled={isLoading}
           >
-            <XCircle size={15} /> {isLoading === "cancel" ? "Cancelling..." : "Cancel order"}
-          </button>
-
-          <button
-            type="button"
-            className="button danger"
-            onClick={() => runAction(`/api/orders/${orderId}/delete`, "delete")}
-            disabled={isLoading !== null || (!canModify && !isAdmin)}
-          >
-            <Trash2 size={15} /> {isLoading === "delete" ? "Deleting..." : "Delete order"}
+            <XCircle size={15} /> {isLoading ? "Cancelling..." : "Cancel order"}
           </button>
         </div>
       )}

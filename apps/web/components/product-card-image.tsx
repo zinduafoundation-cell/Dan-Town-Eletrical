@@ -6,9 +6,11 @@ import { useState } from "react";
 export function ProductCardImage({
   src,
   alt,
+  priority = false,
 }: {
   src: string | null;
   alt: string;
+  priority?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
 
@@ -20,6 +22,7 @@ export function ProductCardImage({
         fill
         sizes="(max-width: 640px) 45vw, (max-width: 1024px) 30vw, 240px"
         className="product-card-image"
+        loading={priority ? "eager" : "lazy"}
         unoptimized
       />
     );
@@ -32,6 +35,7 @@ export function ProductCardImage({
       fill
       sizes="(max-width: 640px) 45vw, (max-width: 1024px) 30vw, 240px"
       className="product-card-image"
+      loading={priority ? "eager" : "lazy"}
       unoptimized
       onError={() => setFailed(true)}
     />

@@ -1,17 +1,11 @@
-export const ORDER_EDIT_WINDOW_MINUTES = 30;
+export const ORDER_EDIT_WINDOW_MINUTES = 4 * 60;
 export const ORDER_EDIT_WINDOW_MS = ORDER_EDIT_WINDOW_MINUTES * 60 * 1000;
-export const CANCELLED_ORDER_AUTO_DELETE_MINUTES = 6 * 60;
-export const CANCELLED_ORDER_AUTO_DELETE_MS = CANCELLED_ORDER_AUTO_DELETE_MINUTES * 60 * 1000;
 
-const TERMINAL_ORDER_STATUSES = new Set([
-  "CANCELLED",
-  "DELIVERED",
-  "REFUNDED",
-  "PARTIALLY_REFUNDED",
-  "FAILED",
-  "PAYMENT_FAILED",
-  "RETURNED"
-]);
+const CANCELLABLE_ORDER_STATUSES = new Set(["PENDING", "PAYMENT_PENDING", "FAILED"]);
+
+export function isOrderCancellableStatus(status: string | null | undefined): boolean {
+  return Boolean(status && CANCELLABLE_ORDER_STATUSES.has(status.toUpperCase()));
+}
 
 export function getOrderEditWindow(createdAt: string | Date | null | undefined): Date | null {
   if (!createdAt) return null;
@@ -24,8 +18,7 @@ export function getOrderEditWindow(createdAt: string | Date | null | undefined):
 
 export function isOrderModifiable(status: string | null | undefined, createdAt: string | Date | null | undefined): boolean {
   if (!createdAt) return false;
-  const normalized = status?.toUpperCase();
-  if (!normalized || TERMINAL_ORDER_STATUSES.has(normalized)) return false;
+  if (!isOrderCancellableStatus(status)) return false;
 
   const expiresAt = getOrderEditWindow(createdAt);
   if (!expiresAt) return false;
@@ -42,24 +35,4 @@ export function getOrderEditExpiryLabel(createdAt: string | Date | null | undefi
     hour: "2-digit",
     minute: "2-digit"
   });
-}
-
-export function getCancelledOrderAutoDeleteWindow(cancelledAt: string | Date | null | undefined): Date | null {
-  if (!cancelledAt) return null;
-
-  const cancelled = cancelledAt instanceof Date ? cancelledAt : new Date(cancelledAt);
-  if (Number.isNaN(cancelled.getTime())) return null;
-
-  return new Date(cancelled.getTime() + CANCELLED_ORDER_AUTO_DELETE_MS);
-}
-
-export function isCancelledOrderReadyForDeletion(status: string | null | undefined, cancelledAt: string | Date | null | undefined): boolean {
-  if (!cancelledAt) return false;
-  const normalized = status?.toUpperCase();
-  if (!normalized || normalized !== "CANCELLED") return false;
-
-  const deleteAt = getCancelledOrderAutoDeleteWindow(cancelledAt);
-  if (!deleteAt) return false;
-
-  return Date.now() >= deleteAt.getTime();
 }

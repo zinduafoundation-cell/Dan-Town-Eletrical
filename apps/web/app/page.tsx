@@ -122,7 +122,7 @@ export default async function HomePage() {
             {popularCategories.map((category) => (
               <Link key={category.id} href={category.href} className="dantown-category-card">
                 <div className="dantown-category-image">
-                  <Image src={category.image} alt={category.name} fill sizes="(max-width: 700px) 80vw, 20vw" unoptimized />
+                  <Image src={category.image} alt={category.name} fill sizes="(max-width: 700px) 80vw, 20vw" loading="eager" unoptimized />
                   <div className="dantown-category-image-overlay" />
                 </div>
                 <div className="dantown-category-content">

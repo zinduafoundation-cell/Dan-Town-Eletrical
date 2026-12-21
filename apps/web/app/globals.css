@@ -35,6 +35,15 @@
 }
 body { background: var(--paper); color: var(--ink); }
 .store-shell { isolation: isolate; position: relative; }
+.smart-resume-notice { align-items: center; background: rgba(7,26,51,.96); border: 1px solid rgba(209,255,66,.55); border-radius: 14px; box-shadow: 0 12px 32px rgba(3,19,42,.22); color: #fff; display: flex; gap: 16px; justify-content: space-between; margin: 14px auto; max-width: 1120px; padding: 14px 16px; position: relative; width: calc(100% - 32px); z-index: 20; }
+.smart-resume-notice .eyebrow { color: #d1ff42; font-size: 10px; margin: 0 0 4px; }
+.smart-resume-notice strong { font-size: 13px; }
+.smart-resume-notice .button { flex: 0 0 auto; min-height: 40px; }
+.smart-resume-dismiss { align-items: center; background: transparent; border: 0; color: #fff; cursor: pointer; display: inline-flex; min-height: 38px; min-width: 38px; }
+@media (max-width: 600px) {
+  .smart-resume-notice { align-items: flex-start; gap: 10px; padding: 12px; }
+  .smart-resume-notice .button { font-size: 11px; min-height: 38px; padding: 8px 10px; }
+}
 .store-shell::before, .store-shell::after { border-radius: 50%; content: ""; filter: blur(70px); pointer-events: none; position: fixed; z-index: -1; }
 .store-shell::before { background: rgba(77,156,255,.15); height: 34vw; left: -12vw; top: 18vh; width: 34vw; animation: dantown-glow-drift 18s ease-in-out infinite alternate; }
 .store-shell::after { background: rgba(209,255,66,.07); height: 28vw; right: -10vw; top: 58vh; width: 28vw; animation: dantown-glow-drift 24s ease-in-out -6s infinite alternate-reverse; }

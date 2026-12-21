@@ -192,8 +192,8 @@ export default async function ShopPage({
 
             {products.length ? (
               <div className="product-grid catalog-grid">
-                {products.map((product) => (
-                  <ProductCard product={product} key={product.id} />
+                {products.map((product, index) => (
+                  <ProductCard product={product} key={product.id} imagePriority={index === 0} />
                 ))}
               </div>
             ) : (

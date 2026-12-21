@@ -33,7 +33,7 @@ export default async function CategoryPage({ params }: { params: Promise<{ slug:
     <StorefrontShell>
       <section className="page-shell">
         <div className="category-detail-hero">
-          <div className="category-detail-image">{category.image_url ? <Image src={category.image_url} alt="" fill sizes="(max-width: 760px) 110px, 40vw" unoptimized /> : <span>{category.name.charAt(0)}</span>}</div>
+          <div className="category-detail-image">{category.image_url ? <Image src={category.image_url} alt="" fill sizes="(max-width: 760px) 110px, 40vw" loading="eager" unoptimized /> : <span>{category.name.charAt(0)}</span>}</div>
           <div className="category-detail-copy">
             <p className="eyebrow">Category</p>
             <h1>{category.name}</h1>

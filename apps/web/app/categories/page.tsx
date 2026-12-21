@@ -89,7 +89,7 @@ export default async function CategoriesPage() {
             const children = childrenByParent.get(category.id) ?? [];
             return <article key={category.slug} className={`category-family-card category-family-${index % 4}`}>
               <Link href={`/categories/${category.slug}`} className="category-family-image">
-                {category.image_url ? <Image src={category.image_url} alt="" fill sizes="(max-width: 760px) 100vw, 50vw" unoptimized /> : <span>{String(index + 1).padStart(2, "0")}</span>}
+                {category.image_url ? <Image src={category.image_url} alt="" fill sizes="(max-width: 760px) 100vw, 50vw" loading={index === 0 ? "eager" : "lazy"} unoptimized /> : <span>{String(index + 1).padStart(2, "0")}</span>}
                 <span className="category-family-arrow">↗</span>
               </Link>
               <div className="category-family-copy">
