@@ -103,6 +103,9 @@ This design increment uses the existing schema and did not add a migration.
   quotation. It leaves the original and its audit history untouched, uses a
   new issue date, clears old source references and approval names, and requires
   the user to save through the existing numbering and audit workflow.
+- The Quotation Desk lists the actual approved/sent quotations expiring within
+  the next seven days, alongside the count. The check uses the Nairobi business
+  date and does not infer a customer response or expire records automatically.
 - The existing business-document schema does not record invoice payment
   allocations, outstanding balances, serial-number selections, customer
   addresses, dispatched-versus-ordered quantities, customer acceptance, or

@@ -33,11 +33,13 @@ export default async function BusinessQuotationDeskPage() {
   ] = await Promise.all([
     supabase.rpc("get_business_quotation_pipeline_totals"),
     supabase.from("business_documents")
-      .select("id", { count: "exact", head: true })
+      .select("id,document_number,customer_name,due_date,document_status,total,currency", { count: "exact" })
       .eq("document_type", "QUOTATION")
       .in("document_status", ["APPROVED", "SENT"])
       .gte("due_date", todayText)
-      .lte("due_date", nextWeekText),
+      .lte("due_date", nextWeekText)
+      .order("due_date", { ascending: true })
+      .limit(8),
     supabase.from("business_document_followups")
       .select("id", { count: "exact", head: true })
       .eq("status", "PENDING")
@@ -146,6 +148,34 @@ export default async function BusinessQuotationDeskPage() {
               <p>Create the first quotation to start the internal pipeline. Customer-service quotations remain in the customer account system.</p>
               <Link className="text-link" href={createQuotationUrl}>Create a business quotation <ArrowRight size={15} /></Link>
             </div>
+          )}
+        </section>
+
+        <section className="portal-card quotation-desk-expiring">
+          <div className="quotation-desk-section-heading">
+            <div><p className="eyebrow">Next 7 days</p><h2>Expiring quotations</h2></div>
+            <span>{(expiringResult.count ?? 0).toLocaleString()} active quotes</span>
+          </div>
+          {expiringResult.data?.length ? (
+            <div className="quotation-desk-expiring-list">
+              {expiringResult.data.map((quote) => (
+                <article className="quotation-desk-expiring-row" key={quote.id}>
+                  <div className="quotation-desk-reference">
+                    <strong>{quote.document_number}</strong>
+                    <span>{quote.customer_name || "Customer not recorded"}</span>
+                  </div>
+                  <div className="quotation-desk-dates">
+                    <span>Expires {businessDate(quote.due_date!)}</span>
+                    <span>{statusLabels.get(quote.document_status) ?? quote.document_status}</span>
+                  </div>
+                  <strong className="quotation-desk-amount">
+                    {quote.currency} {Number(quote.total).toLocaleString("en-KE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </strong>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <p className="quotation-desk-expiring-empty">No approved or sent quotations expire in the next seven days.</p>
           )}
         </section>
 
