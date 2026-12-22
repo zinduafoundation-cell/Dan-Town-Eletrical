@@ -6,6 +6,7 @@ import { createSupabaseServiceClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 45;
 
 const bucketName = "product-images";
 const maxFileSize = 6 * 1024 * 1024;
@@ -85,7 +86,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   let attemptCount = 1;
   let supabase: ReturnType<typeof createSupabaseServiceClient> | null = null;
   try {
-    supabase = createSupabaseServiceClient();
+    supabase = createSupabaseServiceClient({ fetchTimeoutMs: 15_000 });
     const [{ data: product, error: productError }, { data: existingImage }] = await Promise.all([
       supabase.from("products").select("id,name,sku,barcode,slug,manufacturer_part_number").eq("id", productId).maybeSingle(),
       supabase.from("product_images").select("id,image_url").eq("product_id", productId).eq("is_primary", true).maybeSingle(),

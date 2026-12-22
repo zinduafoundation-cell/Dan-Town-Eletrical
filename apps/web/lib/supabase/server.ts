@@ -5,10 +5,10 @@ import type { Database } from "@dantown/database";
 
 const SUPABASE_FETCH_TIMEOUT_MS = 2500;
 
-function createBoundedFetch() {
+function createBoundedFetch(timeoutMs = SUPABASE_FETCH_TIMEOUT_MS) {
   return async (input: RequestInfo | URL, init?: RequestInit) => {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), SUPABASE_FETCH_TIMEOUT_MS);
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
     try {
       return await fetch(input, { ...init, signal: controller.signal });
     } finally {
@@ -56,7 +56,7 @@ export async function createSupabaseServerClient(options?: {
   );
 }
 
-export function createSupabaseServiceClient() {
+export function createSupabaseServiceClient(options?: { fetchTimeoutMs?: number }) {
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!serviceKey) {
     throw new Error("SUPABASE_SERVICE_ROLE_KEY environment variable is not set");
@@ -64,7 +64,7 @@ export function createSupabaseServiceClient() {
 
   const { NEXT_PUBLIC_SUPABASE_URL } = getPublicEnv();
   return createClient<Database>(NEXT_PUBLIC_SUPABASE_URL, serviceKey, {
-    global: { fetch: createBoundedFetch() },
+    global: { fetch: createBoundedFetch(options?.fetchTimeoutMs) },
     auth: {
       autoRefreshToken: false,
       persistSession: false,

@@ -9,6 +9,8 @@ import { isSurfaceAllowed, type AiSurface } from "@/lib/ai/surface";
 import { parseAiBusinessSettingChange } from "@/lib/ai/settings-change";
 import { AppError } from "@/lib/core/errors";
 
+export const maxDuration = 45;
+
 const requestSchema = z.object({
   message: z.string().trim().min(1).max(1200),
   surface: z.enum(["storefront", "centre", "pos", "admin"]).default("storefront"),

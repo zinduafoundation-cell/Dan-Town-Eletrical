@@ -78,6 +78,7 @@ describe("product image candidate upload recovery", () => {
     const response = await POST(uploadRequest(), { params: Promise.resolve({ productId }) });
 
     expect(response.status).toBe(201);
+    expect(mocks.createSupabaseServiceClient).toHaveBeenCalledWith({ fetchTimeoutMs: 15_000 });
     await expect(response.json()).resolves.toMatchObject({
       data: { jobId, status: "PENDING_APPROVAL" },
     });
