@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getPermissionGuard } from "@/lib/auth/server";
+import { STALE_PRODUCT_IMAGE_UPLOAD_MS } from "@/lib/product-images";
 import { createSupabaseServiceClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +17,6 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("enqueue"), scope: z.enum(["missing", "one_image", "all_products"]).default("missing"), limit: z.number().int().min(1).max(100).default(100) }),
   z.object({ action: z.literal("pause_batch"), batchId: z.string().uuid() }),
   z.object({ action: z.literal("resume_batch"), batchId: z.string().uuid() }),
-  z.object({ action: z.literal("retry_job"), jobId: z.string().uuid() }),
   z.object({ action: z.literal("reject_job"), jobId: z.string().uuid(), reason: z.string().trim().max(500).optional() }),
   z.object({ action: z.literal("approve_job"), jobId: z.string().uuid() }),
 ]);
@@ -112,7 +112,12 @@ async function audit(supabase: ReturnType<typeof createSupabaseServiceClient>) {
     multipleImages: auditProducts.filter((product) => product.status === "multiple_images").length,
     duplicateUrls: auditProducts.filter((product) => product.duplicateUrlCount > 0).length,
   };
-  return { totals, products: auditProducts, jobs: jobs ?? [], batches: batches ?? [] };
+  const auditedJobs = (jobs ?? []).map((job) => ({
+    ...job,
+    isUploadStale: job.status === "UPLOADING"
+      && Date.now() - Date.parse(job.updated_at) >= STALE_PRODUCT_IMAGE_UPLOAD_MS,
+  }));
+  return { totals, products: auditProducts, jobs: auditedJobs, batches: batches ?? [] };
 }
 
 async function checkBrokenUrls(supabase: ReturnType<typeof createSupabaseServiceClient>, limit: number, cursor?: string) {
@@ -255,20 +260,26 @@ export async function POST(request: Request) {
       return NextResponse.json({ data: { resumed: true } });
     }
 
-    if (parsed.data.action === "retry_job") {
-      await supabase.from("product_image_jobs").update({ status: "QUEUED", attempted_count: 0, error_summary: null }).eq("id", parsed.data.jobId);
-      return NextResponse.json({ data: { retried: true } });
-    }
-
     if (parsed.data.action === "reject_job") {
-      await supabase.from("product_image_jobs").update({ status: "REJECTED", error_summary: parsed.data.reason ?? "Rejected by administrator." }).eq("id", parsed.data.jobId);
-      if (parsed.data.jobId) {
-        const { data: job } = await supabase.from("product_image_jobs").select("batch_id").eq("id", parsed.data.jobId).maybeSingle();
-        if (job?.batch_id) {
-          await supabase.rpc("increment_product_image_batch_rejected" as never, { p_batch_id: job.batch_id } as never);
-        }
+      const { data: rejectedJob, error: rejectError } = await supabase
+        .from("product_image_jobs")
+        .update({
+          status: "REJECTED",
+          error_summary: parsed.data.reason ?? "Rejected by administrator.",
+        })
+        .eq("id", parsed.data.jobId)
+        .eq("status", "PENDING_APPROVAL")
+        .select("batch_id")
+        .maybeSingle();
+      if (rejectError) throw rejectError;
+      if (!rejectedJob) return NextResponse.json({ error: "Only a candidate awaiting approval can be rejected." }, { status: 409 });
+
+      let warning: string | undefined;
+      if (rejectedJob.batch_id) {
+        const { error: batchError } = await supabase.rpc("increment_product_image_batch_rejected" as never, { p_batch_id: rejectedJob.batch_id } as never);
+        if (batchError) warning = "Candidate rejected, but batch progress could not be updated. Refresh the audit before relying on its counts.";
       }
-      return NextResponse.json({ data: { rejected: true } });
+      return NextResponse.json({ data: { rejected: true, ...(warning ? { warning } : {}) } });
     }
 
     const { data: job, error: jobError } = await supabase

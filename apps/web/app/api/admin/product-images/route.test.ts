@@ -95,10 +95,16 @@ describe("bulk product image studio API", () => {
       Array.from({ length: 1000 }, (_, index) => makeProduct(index)),
       [makeProduct(1000)],
     ]);
+    const imageJob = queryMock([{
+      id: "00000000-0000-4000-8000-000000000004",
+      product_id: "00000000-0000-4000-8000-000000000005",
+      status: "UPLOADING",
+      updated_at: new Date(Date.now() - 20 * 60 * 1000).toISOString(),
+    }]);
     const from = vi.fn((table: string) => {
       if (table === "products") return productQuery;
       if (table === "product_images") return pagedQueryMock([[]]);
-      if (table === "product_image_jobs") return queryMock([]);
+      if (table === "product_image_jobs") return imageJob;
       return queryMock([]);
     });
     mocks.createSupabaseServiceClient.mockReturnValue({ from });
@@ -109,6 +115,7 @@ describe("bulk product image studio API", () => {
     expect(response.status).toBe(200);
     expect(result.data.products).toHaveLength(1001);
     expect(result.data.totals.noImages).toBe(1001);
+    expect(result.data.jobs[0].isUploadStale).toBe(true);
     expect(productQuery.range).toHaveBeenNthCalledWith(1, 0, 999);
     expect(productQuery.range).toHaveBeenNthCalledWith(2, 1000, 1999);
   });
@@ -185,6 +192,20 @@ describe("bulk product image studio API", () => {
     }));
 
     expect(response.status).toBe(409);
+  });
+
+  it("does not reject a candidate that is no longer awaiting approval", async () => {
+    const jobQuery = queryMock(null);
+    mocks.createSupabaseServiceClient.mockReturnValue({ from: vi.fn(() => jobQuery) });
+
+    const response = await POST(request({
+      action: "reject_job",
+      jobId: "00000000-0000-4000-8000-000000000001",
+    }));
+
+    expect(response.status).toBe(409);
+    expect(jobQuery.update).toHaveBeenCalledWith(expect.objectContaining({ status: "REJECTED" }));
+    expect(jobQuery.eq).toHaveBeenCalledWith("status", "PENDING_APPROVAL");
   });
 
   it("checks a bounded image page and returns a keyset cursor", async () => {

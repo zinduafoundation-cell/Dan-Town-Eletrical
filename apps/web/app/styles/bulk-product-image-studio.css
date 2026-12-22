@@ -50,6 +50,8 @@
 .image-studio-job strong,.image-studio-job small { display: block; }
 .image-studio-job strong { color: #17314b; font-size: 12px; }
 .image-studio-job small { color: #64788d; font-size: 10px; margin-top: 3px; }
+.image-studio-job-retry { min-width: 150px; }
+.image-studio-job-retry > small { color: #8d3b20; }
 .image-studio-job-actions { display: flex; gap: 7px; }
 
 @media (max-width: 1100px) { .image-studio-grid { grid-template-columns: repeat(3, minmax(0,1fr)); } }

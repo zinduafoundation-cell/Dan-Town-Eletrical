@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getPermissionGuard } from "@/lib/auth/server";
+import { STALE_PRODUCT_IMAGE_UPLOAD_MS } from "@/lib/product-images";
 import { createSupabaseServiceClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -80,8 +81,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   if (!imageType) return NextResponse.json({ error: "Use a JPG, PNG, or WEBP image." }, { status: 415 });
   if (!imageType.signature(fileBytes)) return NextResponse.json({ error: "The image content does not match its file type." }, { status: 415 });
 
+  let activeJobId: string | null = null;
+  let attemptCount = 1;
+  let supabase: ReturnType<typeof createSupabaseServiceClient> | null = null;
   try {
-    const supabase = createSupabaseServiceClient();
+    supabase = createSupabaseServiceClient();
     const [{ data: product, error: productError }, { data: existingImage }] = await Promise.all([
       supabase.from("products").select("id,name,sku,barcode,slug,manufacturer_part_number").eq("id", productId).maybeSingle(),
       supabase.from("product_images").select("id,image_url").eq("product_id", productId).eq("is_primary", true).maybeSingle(),
@@ -113,26 +117,66 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
 
     const { data: job, error: jobLookupError } = await supabase
       .from("product_image_jobs")
-      .select("id")
+      .select("id,status,attempted_count,updated_at")
       .eq("product_id", productId)
-      .in("status", ["QUEUED", "DISCOVERING", "PAUSED"])
+      .in("status", ["QUEUED", "DISCOVERING", "PAUSED", "FAILED", "UPLOADING"])
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
     if (jobLookupError) throw jobLookupError;
+    let jobStatus = job?.status;
+    if (jobStatus === "UPLOADING") {
+      const updatedAt = Date.parse(job.updated_at);
+      if (!Number.isFinite(updatedAt) || Date.now() - updatedAt < STALE_PRODUCT_IMAGE_UPLOAD_MS) {
+        return NextResponse.json({ error: "A candidate image upload is already in progress for this product." }, { status: 409 });
+      }
+      const staleBefore = new Date(Date.now() - STALE_PRODUCT_IMAGE_UPLOAD_MS).toISOString();
+      const { data: reclaimedJob, error: reclaimError } = await supabase
+        .from("product_image_jobs")
+        .update({
+          status: "FAILED",
+          error_summary: "The previous upload was interrupted. Upload a candidate again to retry.",
+        })
+        .eq("id", job.id)
+        .eq("status", "UPLOADING")
+        .lt("updated_at", staleBefore)
+        .select("id")
+        .maybeSingle();
+      if (reclaimError) throw reclaimError;
+      if (!reclaimedJob) return NextResponse.json({ error: "This image job changed before its interrupted upload could be retried." }, { status: 409 });
+      jobStatus = "FAILED";
+    }
 
     let jobId = job?.id;
+    attemptCount = (job?.attempted_count ?? 0) + 1;
     if (!jobId) {
       const { data: createdJob, error: createError } = await supabase
         .from("product_image_jobs")
-        .insert({ product_id: productId, status: "UPLOADING", alt_text: `Product photo of ${product.name}`, content_hash: contentHash })
+        .insert({
+          product_id: productId,
+          status: "UPLOADING",
+          alt_text: `Product photo of ${product.name}`,
+          content_hash: contentHash,
+          attempted_count: attemptCount,
+        })
         .select("id")
         .single();
       if (createError || !createdJob) throw createError ?? new Error("Could not create image job.");
       jobId = createdJob.id;
+    } else {
+      const { data: startedJob, error: startError } = await supabase
+        .from("product_image_jobs")
+        .update({ status: "UPLOADING", attempted_count: attemptCount, error_summary: null })
+        .eq("id", jobId)
+        .eq("status", jobStatus)
+        .select("id")
+        .maybeSingle();
+      if (startError) throw startError;
+      if (!startedJob) return NextResponse.json({ error: "This image job changed before its retry could start." }, { status: 409 });
     }
+    activeJobId = jobId;
 
-    const storagePath = `product-image-candidates/${productId}/${jobId}.${imageType.extension}`;
+    const storagePath = `product-image-candidates/${productId}/${jobId}-${crypto.randomUUID()}.${imageType.extension}`;
     const { error: uploadError } = await supabase.storage.from(bucketName).upload(storagePath, fileBytes, {
       contentType: fileMimeType,
       cacheControl: "300",
@@ -143,7 +187,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
 
     const existingApprovedUrl = existingImage?.image_url?.trim();
     const duplicateImageUrl = existingApprovedUrl === candidateUrl;
-    const { error: updateError } = await supabase
+    const { data: updatedJob, error: updateError } = await supabase
       .from("product_image_jobs")
       .update({
         status: duplicateImageUrl ? "REJECTED" : "PENDING_APPROVAL",
@@ -155,15 +199,35 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
         alt_text: `Product photo of ${product.name}`,
         match_confidence: 100,
         content_hash: contentHash,
-        attempted_count: 1,
+        attempted_count: attemptCount,
         error_summary: duplicateImageUrl ? "This exact approved image is already linked to the product." : null,
       })
-      .eq("id", jobId);
+      .eq("id", jobId)
+      .eq("status", "UPLOADING")
+      .select("id")
+      .maybeSingle();
     if (updateError) throw updateError;
+    if (!updatedJob) throw new Error("The image job changed before its candidate could be saved.");
 
     return NextResponse.json({ data: { jobId, candidateUrl, duplicateImageUrl, status: duplicateImageUrl ? "REJECTED" : "PENDING_APPROVAL" } }, { status: 201 });
   } catch (error) {
-    console.error("Candidate image could not be uploaded.");
+    if (activeJobId && supabase) {
+      try {
+        const { error: failureUpdateError } = await supabase
+          .from("product_image_jobs")
+          .update({
+            status: "FAILED",
+            attempted_count: attemptCount,
+            error_summary: "Candidate upload failed. Upload the image again to retry.",
+          })
+          .eq("id", activeJobId)
+          .eq("status", "UPLOADING");
+        if (failureUpdateError) console.error("Could not record the failed product image upload.");
+      } catch {
+        console.error("Could not record the failed product image upload.");
+      }
+    }
+    console.error("Candidate image could not be uploaded:", error instanceof Error ? error.name : "unknown error");
     return NextResponse.json({ error: "Candidate image could not be uploaded." }, { status: 503 });
   }
 }

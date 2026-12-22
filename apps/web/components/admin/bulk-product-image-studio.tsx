@@ -28,6 +28,7 @@ type ImageJob = {
   attempted_count: number;
   error_summary: string | null;
   updated_at: string;
+  isUploadStale: boolean;
 };
 
 type BatchRun = {
@@ -291,12 +292,34 @@ export function BulkProductImageStudio() {
       {data?.jobs.length ? <section className="image-studio-jobs">
         <div className="section-heading"><div><p className="eyebrow">Approval queue</p><h2>Candidate review</h2></div><strong>{data.jobs.length} recent jobs</strong></div>
         <div className="image-studio-job-list">
-          {data.jobs.map((job) => <article key={job.id} className="image-studio-job">
-            <div className="image-studio-job-preview">{job.candidate_url || job.thumbnail_url ? <Image src={job.candidate_url ?? job.thumbnail_url ?? ""} alt="Candidate product image" fill sizes="64px" unoptimized /> : <div><ImagePlus size={24} /></div>}</div>
-            <div><p className="eyebrow">{job.status}</p><strong>{job.match_confidence ? `${job.match_confidence}% match confidence` : "Awaiting verified match"}</strong><small>{job.error_summary ?? "No upload or verification issue recorded."}</small></div>
-            {job.status === "PENDING_APPROVAL" && <div className="image-studio-job-actions"><button type="button" className="button button-primary" disabled={busy} onClick={() => void action({ action: "approve_job", jobId: job.id })}><Check size={15} /> Approve</button><button type="button" className="button button-secondary" disabled={busy} onClick={() => void action({ action: "reject_job", jobId: job.id })}><X size={15} /> Reject</button></div>}
-            {job.status === "FAILED" && <button type="button" className="button button-secondary" disabled={busy} onClick={() => void action({ action: "retry_job", jobId: job.id })}><RefreshCw size={15} /> Retry</button>}
-          </article>)}
+          {data.jobs.map((job) => {
+            const interruptedUpload = job.status === "UPLOADING" && job.isUploadStale;
+            const canUploadCandidate = job.status === "QUEUED" || job.status === "FAILED" || interruptedUpload;
+            return <article key={job.id} className="image-studio-job">
+              <div className="image-studio-job-preview">{job.candidate_url || job.thumbnail_url ? <Image src={job.candidate_url ?? job.thumbnail_url ?? ""} alt="Candidate product image" fill sizes="64px" unoptimized /> : <div><ImagePlus size={24} /></div>}</div>
+              <div><p className="eyebrow">{job.status}</p><strong>{job.match_confidence ? `${job.match_confidence}% match confidence` : "Awaiting verified match"}</strong><small>{job.error_summary ?? "No upload or verification issue recorded."}</small></div>
+              {job.status === "PENDING_APPROVAL" && <div className="image-studio-job-actions"><button type="button" className="button button-primary" disabled={busy} onClick={() => void action({ action: "approve_job", jobId: job.id })}><Check size={15} /> Approve</button><button type="button" className="button button-secondary" disabled={busy} onClick={() => void action({ action: "reject_job", jobId: job.id })}><X size={15} /> Reject</button></div>}
+              {canUploadCandidate && (
+                <div className="image-studio-job-retry">
+                  <small>{interruptedUpload ? "This upload appears interrupted. Select the candidate again to safely retry." : job.status === "FAILED" ? "Upload failed. Select a replacement candidate to retry." : "Add a verified candidate image to this queued job."}</small>
+                  <label className="image-studio-upload">
+                    {job.status === "QUEUED" ? <Upload size={15} /> : <RefreshCw size={15} />}
+                    {uploadingProductId === job.product_id ? "Uploading…" : interruptedUpload || job.status === "FAILED" ? "Retry upload" : "Upload candidate"}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+                      disabled={busy}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = "";
+                        void uploadCandidate(job.product_id, file);
+                      }}
+                    />
+                  </label>
+                </div>
+              )}
+            </article>;
+          })}
         </div>
       </section> : null}
     </section>

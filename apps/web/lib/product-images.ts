@@ -1,0 +1,1 @@
+export const STALE_PRODUCT_IMAGE_UPLOAD_MS = 15 * 60 * 1000;
