@@ -235,6 +235,7 @@ export function BulkProductImageStudio() {
         <label>Batch size<select value={scopeLimit} onChange={(event) => setScopeLimit(Number(event.target.value))}><option value={25}>25 products</option><option value={50}>50 products</option><option value={100}>100 products</option></select></label>
         <div className="image-studio-batch-actions">
           <button type="button" className="button button-primary" disabled={busy} onClick={() => void action({ action: "enqueue", scope: "missing", limit: scopeLimit })}><Upload size={15} /> Queue missing</button>
+          <button type="button" className="button button-secondary" disabled={busy} onClick={() => void action({ action: "enqueue", scope: "one_image", limit: scopeLimit })}><Images size={15} /> Queue second images</button>
           {activeBatch?.status === "RUNNING" && <button type="button" className="button button-secondary" disabled={busy} onClick={() => void action({ action: "pause_batch", batchId: activeBatch.id })}><Pause size={15} /> Pause</button>}
           {activeBatch?.status === "PAUSED" && <button type="button" className="button button-secondary" disabled={busy} onClick={() => void action({ action: "resume_batch", batchId: activeBatch.id })}><Play size={15} /> Resume</button>}
         </div>

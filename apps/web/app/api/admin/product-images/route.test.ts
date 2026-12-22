@@ -139,6 +139,40 @@ describe("bulk product image studio API", () => {
     expect(failBatchQuery.update).toHaveBeenCalledWith(expect.objectContaining({ status: "FAILED" }));
   });
 
+  it("queues only one-image products when filling secondary image slots", async () => {
+    const missingProductId = "00000000-0000-4000-8000-000000000001";
+    const oneImageProductId = "00000000-0000-4000-8000-000000000002";
+    const batchId = "00000000-0000-4000-8000-000000000003";
+    const productsQuery = pagedQueryMock([[
+      { id: missingProductId, name: "Missing", sku: "SKU-1", barcode: null, slug: "missing", brand_id: null, category_id: null, manufacturer_part_number: null, description: null },
+      { id: oneImageProductId, name: "One image", sku: "SKU-2", barcode: null, slug: "one-image", brand_id: null, category_id: null, manufacturer_part_number: null, description: null },
+    ]]);
+    const imagesQuery = pagedQueryMock([[
+      { id: "image-1", product_id: oneImageProductId, image_url: "https://images.example/item.webp", alt_text: null, is_primary: true, sort_order: 0 },
+    ]]);
+    const openJobsQuery = queryMock([]);
+    const createBatchQuery = queryMock({ id: batchId });
+    const queueJobsQuery = queryMock([{ id: "job-1" }]);
+    const updateBatchQuery = queryMock(null);
+    const jobQueries = [openJobsQuery, queueJobsQuery];
+    const batchQueries = [createBatchQuery, updateBatchQuery];
+    const from = vi.fn((table: string) => {
+      if (table === "products") return productsQuery;
+      if (table === "product_images") return imagesQuery;
+      if (table === "product_image_jobs") return jobQueries.shift();
+      return batchQueries.shift();
+    });
+    mocks.createSupabaseServiceClient.mockReturnValue({ from });
+
+    const response = await POST(request({ action: "enqueue", scope: "one_image", limit: 25 }));
+
+    expect(response.status).toBe(201);
+    await expect(response.json()).resolves.toMatchObject({ data: { batchId, queued: 1 } });
+    expect(queueJobsQuery.insert).toHaveBeenCalledWith([
+      { product_id: oneImageProductId, status: "QUEUED", batch_id: batchId },
+    ]);
+  });
+
   it("does not approve a job that is not pending approval", async () => {
     const maybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
     const eq = vi.fn(() => ({ maybeSingle }));
