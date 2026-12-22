@@ -103,6 +103,7 @@ export default async function BusinessDocumentsPage({
       links={[
         { label: "Dantown Centre", href: "/centre" },
         { label: "Business documents", href: "/admin/documents", permission: "settings.manage" },
+        { label: "New document", href: "/admin/documents/new", permission: "settings.manage" },
         { label: "Business identity & print settings", href: "/admin/settings/documents", permission: "settings.manage" },
         { label: "Orders", href: "/admin/orders", permission: "orders.read" },
         { label: "Purchases", href: "/admin/purchases", permission: "inventory.read" },

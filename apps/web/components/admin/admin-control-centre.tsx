@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight, Boxes, Building2, ClipboardList, CloudUpload, Cog, DollarSign, Package, RefreshCw, SearchCheck, ShoppingCart, Truck, Warehouse, Zap } from "lucide-react";
+import { ArrowUpRight, Boxes, Building2, ClipboardList, Cog, DollarSign, Package, RefreshCw, SearchCheck, ShoppingCart, Truck, Warehouse, Zap } from "lucide-react";
 
 type CentreSummary = {
   totalProducts: number;
@@ -37,7 +37,6 @@ const actions: CentreAction[] = [
   { label: "Products", description: "Catalog records, pricing, publishing, and POS visibility.", href: "/admin/catalog", icon: Package, permission: "products.read" },
   { label: "Suppliers", description: "Supplier relationships and procurement context.", href: "/admin/suppliers", icon: Truck, permission: "products.read" },
   { label: "Purchases", description: "Purchase orders and receiving status.", href: "/admin/purchases", icon: ShoppingCart, permission: "inventory.read" },
-  { label: "Import products", description: "Bring supplier data into the review pipeline.", href: "/admin/automation/inbox", icon: CloudUpload, permission: "automation.read" },
   { label: "Review inbox", description: "Resolve matches, missing data, and failed imports.", href: "/admin/automation/inbox", icon: SearchCheck, permission: "automation.read" },
   { label: "Price management", description: "Pricing rules, recommendations, and approvals.", href: "/admin/automation/pricing", icon: DollarSign, permission: "pricing.read" },
   { label: "Warehouses", description: "Branches, locations, and shared stock ownership.", href: "/admin/warehouses", icon: Warehouse, permission: "inventory.read" },
