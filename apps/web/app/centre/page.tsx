@@ -89,6 +89,18 @@ export default async function CentrePage() {
         <div><p className="eyebrow">Your operations hub</p><h2>{greeting}, {staffIdentity.name}.</h2><p>Here&apos;s your live view of today. Search and update products directly from the catalog workspace.</p></div>
         <Link className="button button-primary" href="/admin/catalog"><Boxes size={17} /> Find or edit a product <ArrowRight size={15} /></Link>
       </section>
+      <nav aria-label="Quick actions" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 12 }}>
+        {([
+          ["New document", "/admin/documents/new", "settings.manage"],
+          ["Quotation book", "/centre/quotations", "settings.manage"],
+          ["Receipts", "/admin/documents?group=SALES&type=RECEIPT", "settings.manage"],
+          ["Point of sale", "/pos", "orders.read"],
+          ["Stock", "/admin/inventory", "inventory.read"],
+          ["Promotions and Christmas", "/admin/promotions", "products.update"],
+        ] as const).filter(([, , permission]) => hasPermission(context, permission)).map(([label, href]) => (
+          <Link key={href} href={href} className="button button-primary" style={{ minHeight: 72, justifyContent: "center", textAlign: "center" }}>{label}</Link>
+        ))}
+      </nav>
       <CommandCentreBar />
       {staffIdentity.userId && <CentreOfflineSetup
         userId={staffIdentity.userId}

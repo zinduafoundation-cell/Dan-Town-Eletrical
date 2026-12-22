@@ -12,7 +12,7 @@ import { redirect } from "next/navigation";
 export const dynamic = "force-dynamic";
 
 const quotationBookUrl = "/admin/documents?group=SALES&type=QUOTATION";
-const createQuotationUrl = `${quotationBookUrl}#business-document-create`;
+const createQuotationUrl = "/admin/documents/new";
 const businessDate = (value: string) => new Date(`${value}T00:00:00Z`).toLocaleDateString("en-KE", { timeZone: "Africa/Nairobi" });
 const quotationHref = (documentNumber: string) => `${quotationBookUrl}&q=${encodeURIComponent(documentNumber)}`;
 

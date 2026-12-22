@@ -4,8 +4,11 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 
 const types = [
-  { value: "QUOTATION", label: "Quotation" },
-  { value: "PROFORMA_INVOICE", label: "Proforma invoice" },
+  { value: "QUOTATION", label: "Quotation", party: "CUSTOMER", who: "Customer" },
+  { value: "PROFORMA_INVOICE", label: "Proforma invoice", party: "CUSTOMER", who: "Customer" },
+  { value: "INVOICE", label: "Invoice", party: "CUSTOMER", who: "Customer", ref: "Sales order number" },
+  { value: "PURCHASE_ORDER", label: "Purchase order", party: "SUPPLIER", who: "Supplier", ref: "Purchase order number (from Purchases)" },
+  { value: "DELIVERY_NOTE", label: "Delivery note", party: "CUSTOMER", who: "Customer", ref: "Sales order number" },
 ] as const;
 const blank = { name: "", quantity: "1", unitPrice: "" };
 const field = { width: "100%", padding: 12, border: "1px solid #94a3b8", borderRadius: 8, font: "inherit", background: "transparent", color: "inherit" } as const;
@@ -26,6 +29,7 @@ export function QuickDocumentForm() {
   const [type, setType] = useState<(typeof types)[number]>(types[0]);
   const [name, setName] = useState("");
   const [contact, setContact] = useState("");
+  const [reference, setReference] = useState("");
   const [lines, setLines] = useState([blank]);
   const [vat, setVat] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -46,9 +50,10 @@ export function QuickDocumentForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           documentType: type.value,
-          counterpartyType: "CUSTOMER",
+          counterpartyType: type.party,
           customerName: name,
           customerContact: contact || null,
+          relatedReference: "ref" in type ? reference.trim() : null,
           issueDate: nairobiDate(),
           tax,
           lineItems: lines.map((line) => ({
@@ -63,6 +68,7 @@ export function QuickDocumentForm() {
       setMessage(`${type.label} saved. Open Business documents to print it.`);
       setName("");
       setContact("");
+      setReference("");
       setLines([blank]);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Not saved. Check your connection and try again.");
@@ -79,15 +85,24 @@ export function QuickDocumentForm() {
             key={item.value}
             type="button"
             aria-pressed={item === type}
-            onClick={() => setType(item)}
+            onClick={() => {
+              setType(item);
+              setReference("");
+            }}
             style={{ ...button, ...(item === type ? { background: "#15803d", color: "#fff" } : {}) }}
           >
             {item.label}
           </button>
         ))}
       </div>
+      {"ref" in type && (
+        <label>
+          {type.ref}
+          <input required maxLength={160} style={field} value={reference} onChange={(event) => setReference(event.target.value)} />
+        </label>
+      )}
       <label>
-        Customer name
+        {type.who} name
         <input required maxLength={160} style={field} value={name} onChange={(event) => setName(event.target.value)} />
       </label>
       <label>
@@ -142,7 +157,7 @@ export function QuickDocumentForm() {
         {busy ? "Saving..." : `Save ${type.label.toLowerCase()}`}
       </button>
       <p role="status">{message}</p>
-      <p>Invoices and purchase orders must be created from their verified source records.</p>
+      <p>Invoices and delivery notes require a sales order number; purchase orders require an existing purchase order.</p>
       <Link href="/admin/documents">Business documents (print, delivery notes, receipts)</Link>
     </form>
   );
