@@ -22,6 +22,10 @@
 .image-studio-toolbar > div { display: flex; gap: 6px; }
 .image-studio-toolbar button { background: #fff; border: 1px solid #cbd6e2; border-radius: 8px; color: #53677c; cursor: pointer; font: inherit; font-size: 12px; font-weight: 700; min-height: 40px; padding: 7px 10px; }
 .image-studio-toolbar button.is-active { background: #173e64; border-color: #173e64; color: #fff; }
+.image-studio-pagination { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; }
+.image-studio-pagination p { color: #53677c; font-size: 12px; margin: 0; }
+.image-studio-pagination > div { align-items: center; display: flex; flex-wrap: wrap; gap: 9px; }
+.image-studio-pagination span { color: #53677c; font-size: 12px; }
 .image-studio-grid { display: grid; gap: 12px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .image-studio-card { background: #fff; border: 1px solid #dfe6ee; border-radius: 12px; min-width: 0; overflow: hidden; }
 .image-studio-preview { align-items: center; aspect-ratio: 1; background: #f2f5f7; display: flex; justify-content: center; overflow: hidden; position: relative; }

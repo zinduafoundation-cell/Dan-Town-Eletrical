@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/auth/server", () => ({ getPermissionGuard: mocks.getPermissionGuard }));
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServiceClient: mocks.createSupabaseServiceClient }));
 
-import { POST } from "./route";
+import { GET, POST } from "./route";
 
 function request(body: Record<string, unknown>) {
   return new Request("https://shop.example/api/admin/product-images", {
@@ -16,6 +16,44 @@ function request(body: Record<string, unknown>) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+}
+
+function queryMock(data: unknown, error: unknown = null) {
+  const result = { data, error };
+  const chain = vi.fn(() => query);
+  const query = {
+    select: chain,
+    eq: chain,
+    in: chain,
+    order: chain,
+    limit: chain,
+    range: chain,
+    gt: chain,
+    insert: chain,
+    update: chain,
+    delete: chain,
+    maybeSingle: vi.fn().mockResolvedValue(result),
+    single: vi.fn().mockResolvedValue(result),
+    then: (resolve: (value: typeof result) => unknown, reject?: (reason: unknown) => unknown) =>
+      Promise.resolve(result).then(resolve, reject),
+  };
+  return query;
+}
+
+function pagedQueryMock(pages: unknown[][]) {
+  let pageIndex = 0;
+  const result = { data: [], error: null };
+  const chain = vi.fn(() => query);
+  const query = {
+    select: chain,
+    eq: chain,
+    in: chain,
+    order: chain,
+    range: vi.fn(() => Promise.resolve({ data: pages[pageIndex++] ?? [], error: null })),
+    then: (resolve: (value: typeof result) => unknown, reject?: (reason: unknown) => unknown) =>
+      Promise.resolve(result).then(resolve, reject),
+  };
+  return query;
 }
 
 describe("bulk product image studio API", () => {
@@ -39,6 +77,66 @@ describe("bulk product image studio API", () => {
     const response = await POST(request({ action: "delete_everything" }));
     expect(response.status).toBe(400);
     expect(mocks.createSupabaseServiceClient).not.toHaveBeenCalled();
+  });
+
+  it("audits active products beyond Supabase's default 1000-row page", async () => {
+    const makeProduct = (index: number) => ({
+      id: `product-${index}`,
+      name: `Product ${index}`,
+      sku: `SKU-${index}`,
+      barcode: null,
+      slug: `product-${index}`,
+      brand_id: null,
+      category_id: null,
+      manufacturer_part_number: null,
+      description: null,
+    });
+    const productQuery = pagedQueryMock([
+      Array.from({ length: 1000 }, (_, index) => makeProduct(index)),
+      [makeProduct(1000)],
+    ]);
+    const from = vi.fn((table: string) => {
+      if (table === "products") return productQuery;
+      if (table === "product_images") return pagedQueryMock([[]]);
+      if (table === "product_image_jobs") return queryMock([]);
+      return queryMock([]);
+    });
+    mocks.createSupabaseServiceClient.mockReturnValue({ from });
+
+    const response = await GET();
+    const result = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(result.data.products).toHaveLength(1001);
+    expect(result.data.totals.noImages).toBe(1001);
+    expect(productQuery.range).toHaveBeenNthCalledWith(1, 0, 999);
+    expect(productQuery.range).toHaveBeenNthCalledWith(2, 1000, 1999);
+  });
+
+  it("marks a batch failed and reports an error when queue insertion fails", async () => {
+    const batchId = "00000000-0000-4000-8000-000000000001";
+    const productQuery = pagedQueryMock([[
+      { id: "00000000-0000-4000-8000-000000000002", name: "Product", sku: "SKU-1", barcode: null, slug: "product", brand_id: null, category_id: null, manufacturer_part_number: null, description: null },
+    ]]);
+    const productImageQuery = pagedQueryMock([[]]);
+    const openJobsQuery = queryMock([]);
+    const createBatchQuery = queryMock({ id: batchId });
+    const queueJobsQuery = queryMock(null, { message: "insert failed" });
+    const failBatchQuery = queryMock(null);
+    const jobsQueries = [openJobsQuery, queueJobsQuery];
+    const batchesQueries = [createBatchQuery, failBatchQuery];
+    const from = vi.fn((table: string) => {
+      if (table === "products") return productQuery;
+      if (table === "product_images") return productImageQuery;
+      if (table === "product_image_jobs") return jobsQueries.shift();
+      return batchesQueries.shift();
+    });
+    mocks.createSupabaseServiceClient.mockReturnValue({ from });
+
+    const response = await POST(request({ action: "enqueue", scope: "missing", limit: 25 }));
+
+    expect(response.status).toBe(503);
+    expect(failBatchQuery.update).toHaveBeenCalledWith(expect.objectContaining({ status: "FAILED" }));
   });
 
   it("does not approve a job that is not pending approval", async () => {
@@ -78,5 +176,94 @@ describe("bulk product image studio API", () => {
     await expect(response.json()).resolves.toMatchObject({
       data: { checked: 1, broken: [], nextCursor: imageId },
     });
+  });
+
+  it("links an approved candidate once and only then completes its job", async () => {
+    const jobId = "00000000-0000-4000-8000-000000000001";
+    const productId = "00000000-0000-4000-8000-000000000002";
+    const jobs = [
+      queryMock({
+        id: jobId,
+        product_id: productId,
+        candidate_url: "https://images.example/item.webp",
+        storage_path: null,
+        alt_text: "Product photo",
+        status: "PENDING_APPROVAL",
+        content_hash: "hash",
+        source: "administrator-upload",
+        source_url: null,
+      }),
+      queryMock({ id: jobId }),
+      queryMock({ batch_id: null }),
+    ];
+    const images = [
+      queryMock(null),
+      queryMock(null),
+      queryMock({ id: "00000000-0000-4000-8000-000000000003" }),
+    ];
+    const from = vi.fn((table: string) => table === "product_image_jobs" ? jobs.shift() : images.shift());
+    mocks.createSupabaseServiceClient.mockReturnValue({ from, rpc: vi.fn() });
+
+    const response = await POST(request({ action: "approve_job", jobId }));
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ data: { approved: true } });
+    expect(from).toHaveBeenCalledTimes(6);
+  });
+
+  it("reuses an already linked candidate instead of inserting a duplicate", async () => {
+    const jobId = "00000000-0000-4000-8000-000000000001";
+    const productId = "00000000-0000-4000-8000-000000000002";
+    const jobs = [
+      queryMock({
+        id: jobId,
+        product_id: productId,
+        candidate_url: "https://images.example/item.webp",
+        storage_path: null,
+        alt_text: "Product photo",
+        status: "PENDING_APPROVAL",
+        content_hash: "hash",
+        source: "administrator-upload",
+        source_url: null,
+      }),
+      queryMock({ id: jobId }),
+      queryMock({ batch_id: null }),
+    ];
+    const images = [queryMock({ id: "image-existing" }), queryMock({ id: "primary-existing" })];
+    const from = vi.fn((table: string) => table === "product_image_jobs" ? jobs.shift() : images.shift());
+    mocks.createSupabaseServiceClient.mockReturnValue({ from });
+
+    const response = await POST(request({ action: "approve_job", jobId }));
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ data: { approved: true } });
+    for (const query of images) expect(query.insert).not.toHaveBeenCalled();
+    expect(from).toHaveBeenCalledTimes(5);
+  });
+
+  it("does not complete approval when linking the candidate image fails", async () => {
+    const jobId = "00000000-0000-4000-8000-000000000001";
+    const productId = "00000000-0000-4000-8000-000000000002";
+    const jobQuery = queryMock({
+      id: jobId,
+      product_id: productId,
+      candidate_url: "https://images.example/item.webp",
+      storage_path: null,
+      alt_text: "Product photo",
+      status: "PENDING_APPROVAL",
+      content_hash: "hash",
+      source: "administrator-upload",
+      source_url: null,
+    });
+    const updateQuery = queryMock(null, { message: "insert failed" });
+    const jobs = [jobQuery];
+    const images = [queryMock(null), queryMock(null), updateQuery];
+    const from = vi.fn((table: string) => table === "product_image_jobs" ? jobs.shift() ?? updateQuery : images.shift() ?? updateQuery);
+    mocks.createSupabaseServiceClient.mockReturnValue({ from });
+
+    const response = await POST(request({ action: "approve_job", jobId }));
+
+    expect(response.status).toBe(503);
+    expect(from.mock.calls.filter(([table]) => table === "product_image_jobs")).toHaveLength(1);
   });
 });

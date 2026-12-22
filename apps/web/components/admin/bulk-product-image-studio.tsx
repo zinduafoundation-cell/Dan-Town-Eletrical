@@ -54,6 +54,7 @@ export function BulkProductImageStudio() {
   const [data, setData] = useState<AuditData | null>(null);
   const [filter, setFilter] = useState<"no_images" | "one_image" | "multiple_images" | "all">("no_images");
   const [query, setQuery] = useState("");
+  const [productPage, setProductPage] = useState(1);
   const [scopeLimit, setScopeLimit] = useState(25);
   const [busy, setBusy] = useState(false);
   const [uploadingProductId, setUploadingProductId] = useState<string | null>(null);
@@ -90,9 +91,9 @@ export function BulkProductImageStudio() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const result = await response.json() as { data?: unknown; error?: string };
+      const result = await response.json() as { data?: { warning?: string }; error?: string };
       if (!response.ok) throw new Error(result.error ?? "Image studio action failed.");
-      setMessage("Image studio updated.");
+      setMessage(result.data?.warning ?? "Image studio updated.");
       await load();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Image studio action failed.");
@@ -108,6 +109,10 @@ export function BulkProductImageStudio() {
       .some((value) => value?.toLowerCase().includes(term));
     return matchesFilter && matchesSearch;
   });
+  const pageSize = 50;
+  const pageCount = Math.max(1, Math.ceil(products.length / pageSize));
+  const currentPage = Math.min(productPage, pageCount);
+  const visibleProducts = products.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   async function uploadCandidate(productId: string, file: File | undefined) {
     if (!file) return;
@@ -236,14 +241,23 @@ export function BulkProductImageStudio() {
       </section>
 
       <section className="image-studio-toolbar">
-        <label><Search size={16} /><span className="sr-only">Search products</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, SKU, barcode or model" /></label>
+        <label><Search size={16} /><span className="sr-only">Search products</span><input value={query} onChange={(event) => { setQuery(event.target.value); setProductPage(1); }} placeholder="Name, SKU, barcode or model" /></label>
         <div role="tablist" aria-label="Image audit filters">
-          {([["no_images", "No image"], ["one_image", "One image"], ["multiple_images", "Two+"], ["all", "All"]] as const).map(([id, label]) => <button type="button" role="tab" aria-selected={filter === id} className={filter === id ? "is-active" : undefined} key={id} onClick={() => setFilter(id)}>{label}</button>)}
+          {([["no_images", "No image"], ["one_image", "One image"], ["multiple_images", "Two+"], ["all", "All"]] as const).map(([id, label]) => <button type="button" role="tab" aria-selected={filter === id} className={filter === id ? "is-active" : undefined} key={id} onClick={() => { setFilter(id); setProductPage(1); }}>{label}</button>)}
         </div>
       </section>
 
+      <nav className="image-studio-pagination" aria-label="Product image audit pages">
+        <p>Showing {products.length ? (currentPage - 1) * pageSize + 1 : 0}–{Math.min(currentPage * pageSize, products.length)} of {products.length.toLocaleString()} products</p>
+        <div>
+          <button type="button" className="button button-secondary" disabled={currentPage <= 1} onClick={() => setProductPage((page) => Math.max(1, page - 1))}>Previous</button>
+          <span>Page {currentPage} of {pageCount}</span>
+          <button type="button" className="button button-secondary" disabled={currentPage >= pageCount} onClick={() => setProductPage((page) => Math.min(pageCount, page + 1))}>Next</button>
+        </div>
+      </nav>
+
       <div className="image-studio-grid">
-        {products.map((product) => (
+        {visibleProducts.map((product) => (
           <article className="image-studio-card" key={product.id}>
             <div className="image-studio-preview">{product.primaryImage ? <Image src={product.primaryImage} alt={`${product.name} current product image`} fill sizes="(max-width: 560px) 100vw, 220px" unoptimized /> : <div><ImagePlus size={28} /><span>Missing image</span></div>}</div>
             <div className="image-studio-card-copy">
@@ -266,6 +280,12 @@ export function BulkProductImageStudio() {
           </article>
         ))}
       </div>
+      {visibleProducts.length === 0 && (
+        <div className="empty-state">
+          <h3>No products match this view.</h3>
+          <p>Try a different image status or search term.</p>
+        </div>
+      )}
 
       {data?.jobs.length ? <section className="image-studio-jobs">
         <div className="section-heading"><div><p className="eyebrow">Approval queue</p><h2>Candidate review</h2></div><strong>{data.jobs.length} recent jobs</strong></div>

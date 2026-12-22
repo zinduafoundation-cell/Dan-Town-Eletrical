@@ -4,6 +4,7 @@ import { getPermissionGuard } from "@/lib/auth/server";
 import { createSupabaseServiceClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
+const PAGE_SIZE = 1000;
 
 const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("audit") }),
@@ -20,28 +21,71 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("approve_job"), jobId: z.string().uuid() }),
 ]);
 
+async function fetchActiveProducts(supabase: ReturnType<typeof createSupabaseServiceClient>) {
+  const products = [];
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from("products")
+      .select("id,name,sku,barcode,slug,short_description,description,category_id,brand_id,manufacturer_part_number")
+      .eq("is_active", true)
+      .eq("status", "ACTIVE")
+      .order("id", { ascending: true })
+      .range(offset, offset + PAGE_SIZE - 1);
+    if (error) throw new Error("The active product catalogue could not be loaded.");
+    products.push(...(data ?? []));
+    if (!data || data.length < PAGE_SIZE) return products;
+  }
+}
+
+async function fetchProductImages(
+  supabase: ReturnType<typeof createSupabaseServiceClient>,
+  productIds?: string[],
+) {
+  if (productIds && productIds.length === 0) return [];
+  const productIdChunks = productIds
+    ? Array.from({ length: Math.ceil(productIds.length / 500) }, (_, index) => productIds.slice(index * 500, (index + 1) * 500))
+    : [undefined];
+  const images = [];
+
+  for (const productIdChunk of productIdChunks) {
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+      const baseQuery = supabase.from("product_images").select("id,product_id,image_url,alt_text,is_primary,sort_order");
+      const imageQuery = productIdChunk ? baseQuery.in("product_id", productIdChunk) : baseQuery;
+      const { data, error } = await imageQuery
+        .order("id", { ascending: true })
+        .range(offset, offset + PAGE_SIZE - 1);
+      if (error) throw new Error("Product image records could not be loaded.");
+      images.push(...(data ?? []));
+      if (!data || data.length < PAGE_SIZE) break;
+    }
+  }
+  return images;
+}
+
 async function audit(supabase: ReturnType<typeof createSupabaseServiceClient>) {
-  const [{ data: products, error: productError }, { data: imageRows, error: imageError }, { data: jobs, error: jobError }, { data: batches, error: batchError }] = await Promise.all([
-    supabase.from("products").select("id,name,sku,barcode,slug,short_description,description,category_id,brand_id,manufacturer_part_number").eq("is_active", true).eq("status", "ACTIVE"),
-    supabase.from("product_images").select("id,product_id,image_url,alt_text,is_primary,sort_order"),
+  const [products, imageRows, jobsResult, batchesResult] = await Promise.all([
+    fetchActiveProducts(supabase),
+    fetchProductImages(supabase),
     supabase.from("product_image_jobs").select("id,product_id,status,source,source_url,candidate_url,thumbnail_url,alt_text,match_confidence,duplicate_of,attempted_count,error_summary,approved_at,created_at,updated_at").order("updated_at", { ascending: false }).limit(200),
     supabase.from("product_image_batch_runs").select("id,scope,status,batch_size,total_products,processed_products,approved_products,rejected_products,failed_products,started_at,completed_at,updated_at").order("started_at", { ascending: false }).limit(20),
   ]);
-  if (productError || imageError || jobError || batchError) throw new Error("The image audit could not be loaded.");
+  if (jobsResult.error || batchesResult.error) throw new Error("Image jobs or batch history could not be loaded.");
+  const jobs = jobsResult.data;
+  const batches = batchesResult.data;
 
   const imagesByProduct = new Map<string, typeof imageRows>();
-  for (const image of imageRows ?? []) {
+  for (const image of imageRows) {
     const list = imagesByProduct.get(image.product_id) ?? [];
     list.push(image);
     imagesByProduct.set(image.product_id, list);
   }
   const urlOwners = new Map<string, string[]>();
-  for (const image of imageRows ?? []) {
+  for (const image of imageRows) {
     const key = image.image_url.trim().toLowerCase();
     urlOwners.set(key, [...(urlOwners.get(key) ?? []), image.product_id]);
   }
 
-  const auditProducts = (products ?? []).map((product) => {
+  const auditProducts = products.map((product) => {
     const images = imagesByProduct.get(product.id) ?? [];
     const uniqueUrls = new Set(images.map((image) => image.image_url.trim().toLowerCase()));
     const duplicateUrls = images.filter((image) => (urlOwners.get(image.image_url.trim().toLowerCase())?.length ?? 0) > 1);
@@ -138,37 +182,30 @@ export async function POST(request: Request) {
 
     if (parsed.data.action === "enqueue") {
       const scope = parsed.data.scope;
-      const { data: allProducts, error } = await supabase
-        .from("products")
-        .select("id")
-        .eq("is_active", true)
-        .eq("status", "ACTIVE")
-        .order("updated_at", { ascending: false })
-        .limit(scope === "all_products" ? parsed.data.limit : 3000);
-      if (error) throw error;
-      const productIds = (allProducts ?? []).map((product) => product.id);
-      const { data: imageRows } = productIds.length
-        ? await supabase.from("product_images").select("product_id").in("product_id", productIds)
-        : { data: [] };
+      const allProducts = await fetchActiveProducts(supabase);
+      const productIds = allProducts.map((product) => product.id);
+      const imageRows = await fetchProductImages(supabase, productIds);
       const imageCounts = new Map<string, number>();
-      for (const image of imageRows ?? []) imageCounts.set(image.product_id, (imageCounts.get(image.product_id) ?? 0) + 1);
-      const candidates = (allProducts ?? []).filter((product) => {
+      for (const image of imageRows) imageCounts.set(image.product_id, (imageCounts.get(image.product_id) ?? 0) + 1);
+      const candidates = allProducts.filter((product) => {
         const count = imageCounts.get(product.id) ?? 0;
         return scope === "missing" ? count === 0 : scope === "one_image" ? count === 1 : true;
       }).slice(0, parsed.data.limit);
       const candidateIds = candidates.map((product) => product.id);
-      const { data: openJobs } = candidateIds.length
+      const { data: openJobs, error: openJobsError } = candidateIds.length
         ? await supabase
             .from("product_image_jobs")
             .select("product_id")
             .in("product_id", candidateIds)
             .in("status", ["QUEUED", "DISCOVERING", "PENDING_APPROVAL", "APPROVED", "UPLOADING", "PAUSED"])
-        : { data: [] };
+        : { data: [], error: null };
+      if (openJobsError) throw openJobsError;
       const openProductIds = new Set((openJobs ?? []).map((job) => job.product_id));
       const uniqueCandidates = candidates.filter((product) => !openProductIds.has(product.id));
+      const completedAt = uniqueCandidates.length === 0 ? new Date().toISOString() : null;
       const { data: batch, error: batchError } = await supabase.from("product_image_batch_runs").insert({
         scope,
-        status: "RUNNING",
+        status: completedAt ? "COMPLETED" : "RUNNING",
         batch_size: parsed.data.limit,
         total_products: uniqueCandidates.length,
         processed_products: 0,
@@ -176,15 +213,33 @@ export async function POST(request: Request) {
         rejected_products: 0,
         failed_products: 0,
         actor_user_id: actorId,
+        completed_at: completedAt,
       }).select("id").single();
       if (batchError || !batch) throw batchError ?? new Error("Batch could not be created.");
 
-      let queued = 0;
-      for (const product of uniqueCandidates) {
-        const { error: jobError } = await supabase.from("product_image_jobs").insert({ product_id: product.id, status: "QUEUED", batch_id: batch.id });
-        if (!jobError) queued += 1;
+      if (uniqueCandidates.length === 0) {
+        return NextResponse.json({ data: { batchId: batch.id, queued: 0 } }, { status: 201 });
       }
-      await supabase.from("product_image_batch_runs").update({ total_products: queued, processed_products: 0 }).eq("id", batch.id);
+
+      const { data: queuedJobs, error: queueError } = await supabase
+        .from("product_image_jobs")
+        .insert(uniqueCandidates.map((product) => ({ product_id: product.id, status: "QUEUED", batch_id: batch.id })))
+        .select("id");
+      if (queueError || !queuedJobs || queuedJobs.length !== uniqueCandidates.length) {
+        const { error: failBatchError } = await supabase
+          .from("product_image_batch_runs")
+          .update({ status: "FAILED", completed_at: new Date().toISOString() })
+          .eq("id", batch.id);
+        if (failBatchError) throw new Error("Product image jobs could not be queued and the batch could not be marked failed.");
+        throw queueError ?? new Error("Not all selected products were added to the image queue.");
+      }
+
+      const { error: batchUpdateError } = await supabase
+        .from("product_image_batch_runs")
+        .update({ total_products: queuedJobs.length, processed_products: 0 })
+        .eq("id", batch.id);
+      if (batchUpdateError) throw batchUpdateError;
+      const queued = queuedJobs.length;
       return NextResponse.json({ data: { batchId: batch.id, queued } }, { status: 201 });
     }
 
@@ -221,46 +276,80 @@ export async function POST(request: Request) {
       .select("id,product_id,candidate_url,storage_path,alt_text,status,content_hash,source,source_url")
       .eq("id", parsed.data.jobId)
       .maybeSingle();
-    if (jobError || !job || job.status !== "PENDING_APPROVAL" || (!job.candidate_url && !job.storage_path)) {
+    if (jobError) throw jobError;
+    if (!job || job.status !== "PENDING_APPROVAL" || (!job.candidate_url && !job.storage_path)) {
       return NextResponse.json({ error: "This job has no verified candidate image ready for approval." }, { status: 409 });
     }
-    if (job.candidate_url) {
-      const imageUrl = job.candidate_url;
-      const { data: existing } = await supabase.from("product_images").select("id").eq("product_id", job.product_id).eq("is_primary", true).maybeSingle();
-      if (existing) {
-        const { data: existingRows } = await supabase
+    const imageUrl = job.candidate_url
+      ?? supabase.storage.from("product-images").getPublicUrl(job.storage_path!).data.publicUrl;
+    const [{ data: existingImage, error: existingImageError }, { data: existingPrimary, error: primaryError }] = await Promise.all([
+      supabase.from("product_images").select("id").eq("product_id", job.product_id).eq("image_url", imageUrl).maybeSingle(),
+      supabase.from("product_images").select("id").eq("product_id", job.product_id).eq("is_primary", true).maybeSingle(),
+    ]);
+    if (existingImageError) throw existingImageError;
+    if (primaryError) throw primaryError;
+
+    let insertedImageId: string | null = null;
+    if (!existingImage) {
+      let nextSortOrder = 0;
+      if (existingPrimary) {
+        const { data: existingRows, error: sortError } = await supabase
           .from("product_images")
           .select("sort_order")
           .eq("product_id", job.product_id)
           .order("sort_order", { ascending: false })
           .limit(1);
-        const nextSortOrder = (existingRows?.[0]?.sort_order ?? 0) + 1;
-        await supabase.from("product_images").insert({
-          product_id: job.product_id,
-          image_url: imageUrl,
-          alt_text: job.alt_text,
-          sort_order: nextSortOrder,
-          is_primary: false,
-          approval_status: "approved",
-          approved_at: new Date().toISOString(),
-          approved_by: actorId,
-          content_hash: job.content_hash,
-          source: job.source,
-          source_url: job.source_url,
-          created_at: new Date().toISOString(),
-        });
-      } else {
-        await supabase.from("product_images").insert({ product_id: job.product_id, image_url: imageUrl, alt_text: job.alt_text, sort_order: 0, is_primary: true, created_at: new Date().toISOString() });
+        if (sortError) throw sortError;
+        nextSortOrder = (existingRows?.[0]?.sort_order ?? 0) + 1;
       }
+
+      const { data: insertedImage, error: insertError } = await supabase.from("product_images").insert({
+        product_id: job.product_id,
+        image_url: imageUrl,
+        alt_text: job.alt_text,
+        sort_order: nextSortOrder,
+        is_primary: !existingPrimary,
+        created_at: new Date().toISOString(),
+        approval_status: "approved",
+        approved_at: new Date().toISOString(),
+        approved_by: actorId,
+        content_hash: job.content_hash,
+        source: job.source,
+        source_url: job.source_url,
+      }).select("id").single();
+      if (insertError || !insertedImage) throw insertError ?? new Error("Approved image could not be linked.");
+      insertedImageId = insertedImage.id;
     }
-    await supabase.from("product_image_jobs").update({ status: "COMPLETED", approved_by: actorId, approved_at: new Date().toISOString() }).eq("id", job.id);
-    if (job.id) {
-      const { data: approvedJob } = await supabase.from("product_image_jobs").select("batch_id").eq("id", job.id).maybeSingle();
-      if (approvedJob?.batch_id) {
-        await supabase.rpc("increment_product_image_batch_approved" as never, { p_batch_id: approvedJob.batch_id } as never);
+
+    const approvedAt = new Date().toISOString();
+    const { data: completedJob, error: completeError } = await supabase
+      .from("product_image_jobs")
+      .update({ status: "COMPLETED", approved_by: actorId, approved_at: approvedAt })
+      .eq("id", job.id)
+      .eq("status", "PENDING_APPROVAL")
+      .select("id")
+      .single();
+    if (completeError || !completedJob) {
+      if (insertedImageId) {
+        const { error: rollbackError } = await supabase.from("product_images").delete().eq("id", insertedImageId);
+        if (rollbackError) throw new Error("Image approval failed and its new image link could not be rolled back.");
       }
+      throw completeError ?? new Error("Image approval job was already changed.");
     }
-    return NextResponse.json({ data: { approved: true } });
+
+    const { data: approvedJob, error: approvedJobError } = await supabase
+      .from("product_image_jobs")
+      .select("batch_id")
+      .eq("id", job.id)
+      .maybeSingle();
+    let warning = approvedJobError
+      ? "Image approved, but batch progress could not be verified. Refresh the audit before relying on its counts."
+      : undefined;
+    if (!warning && approvedJob?.batch_id) {
+      const { error: batchError } = await supabase.rpc("increment_product_image_batch_approved" as never, { p_batch_id: approvedJob.batch_id } as never);
+      if (batchError) warning = "Image approved, but batch progress could not be updated. Refresh the audit before relying on its counts.";
+    }
+    return NextResponse.json({ data: { approved: true, ...(warning ? { warning } : {}) } });
   } catch {
     return NextResponse.json({ error: "The image studio action could not be completed." }, { status: 503 });
   }
