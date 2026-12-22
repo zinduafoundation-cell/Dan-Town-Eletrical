@@ -127,6 +127,16 @@ export default async function OrderConfirmationPage({
               <Link href="/" className="button button-secondary">
                 Back home
               </Link>
+              {order && (
+                <a
+                  className="button button-secondary"
+                  href={`https://wa.me/?text=${encodeURIComponent(`My Dantown Electrical order: ${order.order_number}`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Share on WhatsApp
+                </a>
+              )}
             </div>
           </div>
 
