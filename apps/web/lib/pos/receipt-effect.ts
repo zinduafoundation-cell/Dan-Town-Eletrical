@@ -7,6 +7,8 @@ export type ReceiptEffectSale = {
   tax: number;
   delivery: number;
   total: number;
+  amountPaid?: number;
+  balanceDue?: number;
   paymentMethod: string;
   date: string;
 };
@@ -29,6 +31,8 @@ export function showPOSReceiptEffect(sale: ReceiptEffectSale) {
     !sale.date ||
     sale.items.length === 0 ||
     ![sale.subtotal, sale.discount, sale.tax, sale.delivery, sale.total].every(Number.isFinite) ||
+    (sale.amountPaid !== undefined && !Number.isFinite(sale.amountPaid)) ||
+    (sale.balanceDue !== undefined && !Number.isFinite(sale.balanceDue)) ||
     sale.items.some((item) => !item.name || !Number.isFinite(item.qty) || !Number.isFinite(item.total))
   ) {
     throw new Error("A complete, confirmed receipt is required to show the receipt effect.");

@@ -20,25 +20,35 @@ type Product = OfflinePOSProduct;
 type CartItem = Product & { cartQty: number; unitPrice: number; discount: number; approvalId: string | null };
 type Customer = { id: string; name: string; phone: string | null; email: string | null };
 
+const posReceiptSchema = z.object({
+  receiptNumber: z.string(),
+  subtotal: z.number(),
+  discount: z.number(),
+  tax: z.number(),
+  delivery: z.number(),
+  total: z.number(),
+  amountPaid: z.number().optional(),
+  balanceDue: z.number().optional(),
+  paymentMethod: z.string(),
+  date: z.string(),
+  items: z.array(z.object({
+    name: z.string(),
+    sku: z.string().nullable(),
+    qty: z.number(),
+    total: z.number(),
+  })).min(1),
+});
 const cashCheckoutResponseSchema = z.object({
   success: z.literal(true),
   change: z.number().finite(),
-  receipt: z.object({
-    receiptNumber: z.string(),
-    subtotal: z.number(),
-    discount: z.number(),
-    tax: z.number(),
-    delivery: z.number(),
-    total: z.number(),
-    paymentMethod: z.string(),
-    date: z.string(),
-    items: z.array(z.object({
-      name: z.string(),
-      sku: z.string().nullable(),
-      qty: z.number(),
-      total: z.number(),
-    })).min(1),
-  }),
+  receipt: posReceiptSchema,
+});
+const manualCheckoutResponseSchema = z.object({
+  success: z.literal(true),
+  creditSale: z.boolean().optional(),
+  balance: z.number().optional(),
+  dueDate: z.string().nullable().optional(),
+  receipt: posReceiptSchema.optional(),
 });
 
 async function fetchProducts(search: string, limit = 100): Promise<Product[]> {
@@ -390,6 +400,9 @@ export default function NewSalePage() {
       if (tenderMethod === "CREDIT" && (!selectedCustomer || !selectedCustomer.phone || !creditDueDate)) {
         throw new Error("Credit sales require a named customer with a phone number and a due date.");
       }
+      if (tenderMethod === "DEPOSIT" && !selectedCustomer) {
+        throw new Error("Deposit sales require a named customer.");
+      }
       if (tenderMethod === "DEPOSIT" && (!depositAmount || Number(depositAmount) <= 0 || Number(depositAmount) >= total)) {
         throw new Error("Enter a deposit greater than zero and below the sale total.");
       }
@@ -431,17 +444,26 @@ export default function NewSalePage() {
           items: payload.items,
         }),
       });
-      const result = await response.json() as { error?: string; success?: boolean; creditSale?: boolean; balance?: number; dueDate?: string | null };
-      if (!response.ok || !result.success) throw new Error(result.error ?? "Unable to record the POS payment.");
+      const result: unknown = await response.json();
+      const parsedResult = manualCheckoutResponseSchema.safeParse(result);
+      if (!response.ok || !parsedResult.success) {
+        const error = typeof result === "object" && result !== null && "error" in result && typeof result.error === "string"
+          ? result.error
+          : "Unable to record the POS payment.";
+        throw new Error(error);
+      }
+      if (parsedResult.data.receipt) {
+        showPOSReceiptEffect({ ...parsedResult.data.receipt, currency: APP_CURRENCY });
+      }
       clearSale();
       setPaymentReference("");
       setDepositAmount("");
       setCreditDueDate("");
       setSplitFirstAmount("");
       setMessage(tenderMethod === "CREDIT"
-        ? `Credit sale recorded. Balance: ${money(result.balance ?? total)}${result.dueDate ? ` · Due ${result.dueDate}` : ""}.`
+        ? `Credit sale recorded. Balance: ${money(parsedResult.data.balance ?? total)}${parsedResult.data.dueDate ? ` · Due ${parsedResult.data.dueDate}` : ""}.`
         : tenderMethod === "DEPOSIT"
-          ? `Deposit recorded. Balance remaining: ${money(Math.max(0, total - Number(depositAmount)))}.`
+          ? `Deposit recorded. Balance remaining: ${money(parsedResult.data.receipt?.balanceDue ?? Math.max(0, total - Number(depositAmount)))}.`
           : "Manual payment recorded. Settlement was not confirmed automatically.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : `Unable to complete ${tenderMethod.toLowerCase()} checkout.`);
@@ -603,10 +625,13 @@ export default function NewSalePage() {
               </div>
             )}
             {tenderMethod === "DEPOSIT" && (
-              <label className="px-field">Deposit paid
-                <input type="number" min="0.01" max={total} step="0.01" value={depositAmount} onChange={(event) => setDepositAmount(event.target.value)} required />
-                <small>Balance remaining: {money(Math.max(0, total - Number(depositAmount || 0)))}</small>
-              </label>
+              <>
+                <label className="px-field">Deposit paid
+                  <input type="number" min="0.01" max={total} step="0.01" value={depositAmount} onChange={(event) => setDepositAmount(event.target.value)} required />
+                  <small>Balance remaining: {money(Math.max(0, total - Number(depositAmount || 0)))}</small>
+                </label>
+                <p className="px-offline-note">Select a customer so the remaining balance can be tracked against their credit limit.</p>
+              </>
             )}
             {tenderMethod === "SPLIT" && (
               <div className="px-splitrow">
@@ -623,7 +648,7 @@ export default function NewSalePage() {
           type="button"
           className="px-pay"
           onClick={completeSale}
-          disabled={processing || (!isOnline && tenderMethod !== "CASH") || (tenderMethod === "CASH" ? (isOnline && !cashSessionId) || Number(cashReceived) < total : tenderMethod === "CREDIT" ? !selectedCustomer || !creditDueDate : tenderMethod === "DEPOSIT" ? !depositAmount || Number(depositAmount) <= 0 || Number(depositAmount) >= total : tenderMethod === "SPLIT" ? !splitFirstAmount || Number(splitFirstAmount) <= 0 || Number(splitFirstAmount) >= total || splitFirst === splitSecond : !paymentReference.trim())}
+          disabled={processing || (!isOnline && tenderMethod !== "CASH") || (tenderMethod === "CASH" ? (isOnline && !cashSessionId) || Number(cashReceived) < total : tenderMethod === "CREDIT" ? !selectedCustomer || !creditDueDate : tenderMethod === "DEPOSIT" ? !selectedCustomer || !depositAmount || Number(depositAmount) <= 0 || Number(depositAmount) >= total : tenderMethod === "SPLIT" ? !splitFirstAmount || Number(splitFirstAmount) <= 0 || Number(splitFirstAmount) >= total || splitFirst === splitSecond : !paymentReference.trim())}
         >
           <span>{processing
             ? tenderMethod === "CASH" ? "Recording cash sale…" : "Recording payment…"

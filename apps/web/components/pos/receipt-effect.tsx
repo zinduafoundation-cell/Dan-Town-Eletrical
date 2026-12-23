@@ -37,7 +37,9 @@ export function ReceiptEffect() {
         !sale.date ||
         !Array.isArray(sale.items) ||
         sale.items.length === 0 ||
-        ![sale.subtotal, sale.discount, sale.tax, sale.delivery, sale.total].every(Number.isFinite)
+        ![sale.subtotal, sale.discount, sale.tax, sale.delivery, sale.total].every(Number.isFinite) ||
+        (sale.amountPaid !== undefined && !Number.isFinite(sale.amountPaid)) ||
+        (sale.balanceDue !== undefined && !Number.isFinite(sale.balanceDue))
       ) return;
       clearScheduledWork();
       previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -84,6 +86,9 @@ export function ReceiptEffect() {
   const itemCount = receipt.items.reduce((sum, item) => sum + item.qty, 0);
   const formatMoney = (amount: number) => amount.toLocaleString("en-KE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const barcode = barcodeBits(receipt.receiptNumber);
+  const receiptHeading = receipt.balanceDue !== undefined && receipt.balanceDue > 0
+    ? "Deposit recorded"
+    : "Sale complete";
   const dismiss = () => {
     timers.current.forEach((timer) => window.clearTimeout(timer));
     timers.current = [];
@@ -98,8 +103,8 @@ export function ReceiptEffect() {
         <div className="receipt-effect-toast" role="status" aria-live="polite" aria-atomic="true">
           <div className="receipt-effect-toast-heading">
             <span className="receipt-effect-brand-mark" aria-hidden="true">D</span>
-            <span><b>Sale complete</b><span className="receipt-effect-meta">Order {receipt.receiptNumber} · {itemCount} items</span></span>
-            <strong className="receipt-effect-amount">{receipt.currency} {formatMoney(receipt.total)}</strong>
+            <span><b>{receiptHeading}</b><span className="receipt-effect-meta">Order {receipt.receiptNumber} · {itemCount} items</span></span>
+            <strong className="receipt-effect-amount">{receipt.currency} {formatMoney(receipt.amountPaid ?? receipt.total)}</strong>
             <button ref={closeButton} type="button" className="receipt-effect-close" onClick={dismiss} aria-label="Close receipt">
               <X size={17} />
             </button>
@@ -126,6 +131,12 @@ export function ReceiptEffect() {
             <div><span>Discount</span><span>{receipt.currency} {formatMoney(receipt.discount)}</span></div>
             <div><span>Tax</span><span>{receipt.currency} {formatMoney(receipt.tax)}</span></div>
             <div><span>Delivery</span><span>{receipt.currency} {formatMoney(receipt.delivery)}</span></div>
+            {receipt.amountPaid !== undefined && receipt.balanceDue !== undefined && receipt.balanceDue > 0 && (
+              <>
+                <div><span>Paid</span><span>{receipt.currency} {formatMoney(receipt.amountPaid)}</span></div>
+                <div><span>Balance due</span><span>{receipt.currency} {formatMoney(receipt.balanceDue)}</span></div>
+              </>
+            )}
             <div className="receipt-effect-grand-total"><strong>Total</strong><strong>{receipt.currency} {formatMoney(receipt.total)}</strong></div>
           </div>
           <p className="receipt-effect-method">Payment: {receipt.paymentMethod}</p>

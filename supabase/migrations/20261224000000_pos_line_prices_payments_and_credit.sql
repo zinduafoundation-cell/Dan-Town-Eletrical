@@ -44,7 +44,7 @@ create or replace function public.complete_pos_sale_custom(
   sale_payment_manually_confirmed boolean default false,
   sale_mode text default 'PAID',
   sale_due_date date default null,
-  sale_balance_amount numeric default 0
+  sale_deposit_amount numeric default 0
 )
 returns public.orders
 language plpgsql
@@ -56,14 +56,18 @@ declare
   sale_item record;
   product_row public.products;
   inventory_row public.inventory;
+  customer_row public.customers;
   requested_quantity integer;
-  requested_price numeric;
+  requested_unit_price numeric;
   requested_discount numeric;
   approval_id uuid;
   minimum_price numeric;
   calculated_subtotal numeric := 0;
   calculated_vat numeric := 0;
   calculated_discount numeric := 0;
+  verified_total numeric;
+  remaining_balance numeric := 0;
+  outstanding_balance numeric := 0;
   line_vat numeric;
   line_total numeric;
   previous_quantity integer;
@@ -74,6 +78,15 @@ begin
   end if;
   if jsonb_typeof(sale_items) <> 'array' or jsonb_array_length(sale_items) = 0 then
     raise exception 'A sale must contain at least one item';
+  end if;
+  if sale_mode is null or sale_mode not in ('PAID', 'CREDIT', 'DEPOSIT') then
+    raise exception 'The POS sale mode is invalid';
+  end if;
+  if sale_mode = 'CREDIT' and (sale_customer_id is null or sale_due_date is null or sale_due_date < current_date) then
+    raise exception 'Credit sales require an active customer and a valid due date';
+  end if;
+  if sale_mode = 'DEPOSIT' and sale_customer_id is null then
+    raise exception 'Deposit sales require a named customer';
   end if;
 
   for sale_item in
@@ -87,13 +100,13 @@ begin
     group by (entry.value ->> 'product_id')::uuid
   loop
     requested_quantity := sale_item.quantity;
-    requested_price := sale_item.unit_price;
+    requested_unit_price := sale_item.unit_price;
     requested_discount := greatest(0, sale_item.discount);
     approval_id := sale_item.approval_id;
     if requested_quantity < 1 then
       raise exception 'Quantity must be positive';
     end if;
-    if requested_price is null or requested_price < 0 or round(requested_price, 2) <> requested_price then
+    if requested_unit_price is null or requested_unit_price < 0 or round(requested_unit_price, 2) <> requested_unit_price then
       raise exception 'A sale line needs a valid unit price';
     end if;
 
@@ -105,16 +118,17 @@ begin
     end if;
 
     minimum_price := coalesce(product_row.minimum_selling_price, 0);
-    if requested_price < minimum_price then
+    if requested_unit_price < minimum_price then
       if approval_id is null then
         raise exception 'A manager approval is required below the minimum price for %', product_row.name;
       end if;
       if not exists (
-        select 1 from public.pos_price_change_approvals
-        where id = approval_id
-          and product_id = product_row.id
-          and requested_price = requested_price
-          and status = 'APPROVED'
+        select 1
+        from public.pos_price_change_approvals as price_approval
+        where price_approval.id = approval_id
+          and price_approval.product_id = product_row.id
+          and price_approval.requested_price = requested_unit_price
+          and price_approval.status = 'APPROVED'
       ) then
         raise exception 'The below-minimum price approval is missing or invalid';
       end if;
@@ -130,7 +144,7 @@ begin
       raise exception 'Insufficient stock for %', product_row.name;
     end if;
 
-    line_total := round(requested_price * requested_quantity - requested_discount, 2);
+    line_total := round(requested_unit_price * requested_quantity - requested_discount, 2);
     if line_total < 0 then
       raise exception 'A sale line discount cannot exceed its line value';
     end if;
@@ -140,6 +154,42 @@ begin
     calculated_discount := calculated_discount + requested_discount;
   end loop;
 
+  verified_total := round(calculated_subtotal + calculated_vat, 2);
+  if sale_mode = 'CREDIT' then
+    remaining_balance := verified_total;
+  elsif sale_mode = 'DEPOSIT' then
+    if sale_deposit_amount is null
+      or sale_deposit_amount <= 0
+      or round(sale_deposit_amount, 2) <> sale_deposit_amount
+      or sale_deposit_amount >= verified_total
+    then
+      raise exception 'The deposit must be positive, use cents, and be less than the verified sale total';
+    end if;
+    remaining_balance := verified_total - sale_deposit_amount;
+  end if;
+
+  if sale_mode in ('CREDIT', 'DEPOSIT') then
+    select * into customer_row
+    from public.customers
+    where id = sale_customer_id and status = 'ACTIVE'
+    for update;
+    if not found then
+      raise exception 'An active customer is required for credit and deposit sales';
+    end if;
+
+    select coalesce(sum(existing_order.balance_amount), 0)
+    into outstanding_balance
+    from public.orders as existing_order
+    where existing_order.customer_id = sale_customer_id
+      and existing_order.sale_mode in ('CREDIT', 'DEPOSIT')
+      and existing_order.balance_amount > 0
+      and existing_order.order_status not in ('CANCELLED', 'FAILED', 'REFUNDED');
+
+    if outstanding_balance + remaining_balance > customer_row.credit_limit then
+      raise exception 'This sale exceeds the customer credit limit after outstanding balances';
+    end if;
+  end if;
+
   insert into public.orders (
     order_number, customer_id, subtotal, discount, vat, delivery_fee, total,
     payment_status, order_status, created_by, sales_channel, processed_by_user_id,
@@ -148,10 +198,10 @@ begin
     sale_order_number, sale_customer_id, calculated_subtotal,
     calculated_discount,
     calculated_vat, 0, calculated_subtotal + calculated_vat,
-    case when sale_mode = 'CREDIT' then 'PENDING'::public.payment_status else 'SUCCESS'::public.payment_status end,
-    case when sale_mode = 'CREDIT' then 'PENDING'::public.order_status else 'PAID'::public.order_status end,
+    case when sale_mode in ('CREDIT', 'DEPOSIT') then 'PENDING'::public.payment_status else 'SUCCESS'::public.payment_status end,
+    case when sale_mode in ('CREDIT', 'DEPOSIT') then 'PENDING'::public.order_status else 'PAID'::public.order_status end,
     sale_staff_user_id, 'POS', sale_staff_user_id, sale_staff_name, sale_staff_role,
-    sale_mode, case when sale_mode = 'CREDIT' then sale_balance_amount else 0 end, sale_due_date
+    sale_mode, remaining_balance, sale_due_date
   ) returning * into new_order;
 
   for sale_item in
@@ -199,11 +249,14 @@ begin
       reference, staff_id, confirmed_by, confirmed_at, manually_confirmed
     ) values (
       new_order.id, sale_payment_method,
-      'SUCCESS', new_order.total, 'KES', 'DANTOWN_POS',
+      'SUCCESS',
+      case when sale_mode = 'DEPOSIT' then new_order.total - new_order.balance_amount else new_order.total end,
+      'KES', 'DANTOWN_POS',
       nullif(btrim(sale_payment_reference), ''),
       sale_staff_user_id, sale_staff_user_id,
       timezone('utc', now()), sale_payment_manually_confirmed
     );
+  end if;
 
   insert into public.audit_logs (user_id, action, resource_type, resource_id, new_data)
   values (

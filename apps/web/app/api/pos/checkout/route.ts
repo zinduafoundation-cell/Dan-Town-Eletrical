@@ -133,17 +133,17 @@ export async function POST(request: Request) {
         }
         const { data: customer, error: customerError } = await supabase
           .from("customers")
-          .select("id,name,phone,credit_limit")
+          .select("id,name,phone")
           .eq("id", parsed.data.customerId)
           .maybeSingle();
         if (customerError) throw customerError;
         if (!customer?.phone) return NextResponse.json({ error: "Credit sales require a customer phone number." }, { status: 400 });
-        if (Number(customer.credit_limit) < Number(parsed.data.total)) {
-          return NextResponse.json({ error: "This sale exceeds the customer's credit limit." }, { status: 400 });
-        }
       }
       const mode = parsed.data.paymentMode === "CREDIT" ? "CREDIT" : parsed.data.paymentMode === "DEPOSIT" ? "DEPOSIT" : "PAID";
       const depositAmount = parsed.data.paymentMode === "DEPOSIT" ? Number(parsed.data.depositAmount ?? 0) : 0;
+      if (mode === "DEPOSIT" && !parsed.data.customerId) {
+        return NextResponse.json({ error: "Deposit sales require a named customer." }, { status: 400 });
+      }
       if (mode === "DEPOSIT" && (depositAmount <= 0 || depositAmount >= parsed.data.total)) {
         return NextResponse.json({ error: "Enter a deposit greater than zero and below the sale total." }, { status: 400 });
       }
@@ -159,7 +159,7 @@ export async function POST(request: Request) {
         sale_payment_manually_confirmed: true,
         sale_mode: mode,
         sale_due_date: parsed.data.creditDueDate ?? null,
-        sale_balance_amount: mode === "CREDIT" ? parsed.data.total : mode === "DEPOSIT" ? parsed.data.total - depositAmount : 0,
+        sale_deposit_amount: mode === "DEPOSIT" ? depositAmount : 0,
       });
     }
     const { data: order, error: orderError } = orderResult;
@@ -183,18 +183,6 @@ export async function POST(request: Request) {
         dueDate: order.due_date,
       });
     }
-    if (parsed.data.paymentMode === "DEPOSIT") {
-      const depositAmount = Number(parsed.data.depositAmount ?? 0);
-      const balanceAmount = Math.max(0, Number(order.total) - depositAmount);
-      await supabase.from("payments").update({ amount: depositAmount }).eq("order_id", order.id).eq("status", "SUCCESS");
-      await supabase.from("orders").update({
-        sale_mode: "DEPOSIT",
-        balance_amount: balanceAmount,
-        payment_status: "PENDING",
-        order_status: "PENDING",
-      }).eq("id", order.id);
-    }
-
     const { data: items, error: itemsError } = await supabase
       .from("order_items")
       .select("product_name_snapshot,sku_snapshot,quantity,line_total,vat")
@@ -219,7 +207,9 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
-      change: Number((parsed.data.cashReceived - Number(order.total)).toFixed(2)),
+      change: parsed.data.paymentMode === "CASH"
+        ? Number((parsed.data.cashReceived - Number(order.total)).toFixed(2))
+        : 0,
       receipt: {
         orderId: order.id,
         receiptNumber: receiptDocument.document_number,
@@ -228,6 +218,10 @@ export async function POST(request: Request) {
         tax: Number(order.vat),
         delivery: Number(order.delivery_fee),
         total: Number(order.total),
+        amountPaid: parsed.data.paymentMode === "DEPOSIT"
+          ? Number(order.total) - Number(order.balance_amount)
+          : Number(order.total),
+        balanceDue: Number(order.balance_amount),
         paymentMethod: parsed.data.paymentMode === "CASH"
           ? "Cash"
           : parsed.data.paymentMode === "SPLIT"
