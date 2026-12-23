@@ -25,6 +25,9 @@ const metrics: CentreMetrics = {
   aiRequestsToday: 7,
   aiHeldActionsToday: 2,
   aiFailuresToday: 1,
+  grossProfitToday: 300,
+  marginToday: 0.3,
+  costMissingLinesToday: 0,
 };
 
 describe("Centre metric permissions", () => {

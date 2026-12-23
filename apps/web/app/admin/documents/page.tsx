@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export default async function BusinessDocumentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string | string[]; group?: string | string[]; type?: string | string[]; status?: string | string[]; year?: string | string[]; from?: string | string[]; to?: string | string[]; sort?: string | string[]; page?: string | string[] }>;
+  searchParams: Promise<{ q?: string | string[]; group?: string | string[]; type?: string | string[]; status?: string | string[]; expired?: string | string[]; year?: string | string[]; from?: string | string[]; to?: string | string[]; sort?: string | string[]; page?: string | string[] }>;
 }) {
   const context = await requireAuthorizedPermission("settings.manage");
   const params = await searchParams;
@@ -20,6 +20,7 @@ export default async function BusinessDocumentsPage({
   const rawGroup = first(params.group);
   const rawType = first(params.type);
   const rawStatus = first(params.status);
+  const expired = first(params.expired) === "1";
   const group = businessDocumentGroups.find((entry) => entry.value === rawGroup)?.value ?? "";
   const type = businessDocumentTypes.find((entry) => entry.value === rawType && (!group || entry.group === group))?.value ?? "";
   const status = businessDocumentStatuses.find((entry) => entry.value === rawStatus)?.value ?? "";
@@ -46,6 +47,10 @@ export default async function BusinessDocumentsPage({
   if (group) query = query.eq("document_group", group);
   if (type) query = query.eq("document_type", type);
   if (status) query = query.eq("document_status", status);
+  if (expired) {
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi" }).format(new Date());
+    query = query.lt("due_date", today).in("document_status", ["SENT", "APPROVED", "CONFIRMED"]);
+  }
   if (year) query = query.eq("financial_year", Number(year));
   if (from) query = query.gte("issue_date", from);
   if (to) query = query.lte("issue_date", to);
@@ -113,7 +118,7 @@ export default async function BusinessDocumentsPage({
         initialDocuments={documentRows}
         initialEvents={(events ?? []) as BusinessDocumentEvent[]}
         settings={settings}
-        filters={{ q: queryText, group, type, status, year, from, to, sort, page }}
+        filters={{ q: queryText, group, type, status, expired, year, from, to, sort, page }}
         total={count ?? 0}
         statistics={statistics}
       />

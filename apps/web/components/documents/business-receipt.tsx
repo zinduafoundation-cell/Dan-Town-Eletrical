@@ -17,6 +17,7 @@ export function BusinessReceipt({
   paymentMethod,
   paymentTerms,
   dueDate,
+  documentStatus,
   notes,
   taxPin,
   relatedReference,
@@ -42,6 +43,7 @@ export function BusinessReceipt({
   paymentMethod?: string | null;
   paymentTerms?: string | null;
   dueDate?: string | null;
+  documentStatus?: string | null;
   notes?: string | null;
   taxPin?: string | null;
   relatedReference?: string | null;
@@ -78,6 +80,7 @@ export function BusinessReceipt({
       </header>
       <div className="business-receipt-title">
         {verifiedReceipt && <strong className="business-receipt-verified">Payment received · verified</strong>}
+        {documentStatus === "REVERSED" && <strong className="business-receipt-reversed">Reversed · not a live financial document</strong>}
         <strong>{title}</strong>
         <span>{reference}</span>
         <span>{date}</span>

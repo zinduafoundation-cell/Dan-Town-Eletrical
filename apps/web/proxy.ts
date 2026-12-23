@@ -22,6 +22,28 @@ function shouldBypassRouteAuth() {
 }
 
 export async function proxy(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
+  const isLegacyCentreRoute = pathname === "/admin" ||
+    pathname.startsWith("/admin/") ||
+    pathname === "/business" ||
+    pathname.startsWith("/business/") ||
+    pathname === "/business-center" ||
+    pathname.startsWith("/business-center/");
+
+  if (isLegacyCentreRoute) {
+    const destination = new URL("/centre", request.url);
+    request.nextUrl.searchParams.forEach((value, key) => destination.searchParams.set(key, value));
+    let tab = "home";
+    if (pathname.includes("/inventory") || pathname.includes("/catalog") || pathname.includes("/purchases") || pathname.includes("/suppliers")) tab = "stock";
+    else if (pathname.includes("/customers")) tab = "customers";
+    else if (pathname.includes("/reports") || pathname.includes("/dashboard") || pathname.includes("/payments") || pathname.includes("/orders")) tab = "reports";
+    else if (pathname.includes("/documents") || pathname.includes("/quotations")) tab = "documents";
+    else if (pathname.includes("/settings") || pathname.includes("/team") || pathname.includes("/automation") || pathname.includes("/knowledge") || pathname.includes("/ceo")) tab = "settings";
+    else if (pathname.includes("/pos")) tab = "sell";
+    destination.searchParams.set("tab", tab);
+    return NextResponse.redirect(destination);
+  }
+
   let response = NextResponse.next({ request });
   if (request.nextUrl.pathname === "/login") {
     const requestedNext = request.nextUrl.searchParams.get("next");

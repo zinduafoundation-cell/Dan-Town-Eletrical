@@ -97,6 +97,9 @@ export type Database = {
       issue_verified_payment_receipt: { Args: { target_payment_id: string; actor_user_id?: string | null }; Returns: BusinessDocument };
       complete_pos_sale: { Args: { sale_order_number: string; sale_customer_id: string | null; sale_subtotal: number; sale_vat: number; sale_total: number; sale_payment_method: "MPESA" | "CASH" | "CARD" | "BANK_TRANSFER" | "PAY_ON_PICKUP" | "COD"; sale_staff_user_id: string | null; sale_staff_name: string; sale_staff_role: string; sale_items: Json }; Returns: Order };
       complete_pos_cash_sale: { Args: { sale_order_number: string; sale_customer_id: string | null; sale_subtotal: number; sale_vat: number; sale_total: number; sale_staff_user_id: string | null; sale_staff_name: string; sale_staff_role: string; sale_items: Json; sale_cash_received: number }; Returns: Order };
+      complete_pos_cash_sale_custom: { Args: { sale_order_number: string; sale_customer_id: string | null; sale_staff_user_id: string | null; sale_staff_name: string; sale_staff_role: string; sale_items: Json; sale_cash_received: number; sale_payment_reference?: string | null }; Returns: Order };
+      complete_pos_sale_custom: { Args: { sale_order_number: string; sale_customer_id: string | null; sale_staff_user_id: string | null; sale_staff_name: string; sale_staff_role: string; sale_items: Json; sale_payment_method: "MPESA" | "CASH" | "CARD" | "BANK_TRANSFER" | "PAY_ON_PICKUP" | "COD"; sale_payment_reference?: string | null; sale_payment_manually_confirmed?: boolean; sale_mode?: "PAID" | "DEPOSIT" | "CREDIT"; sale_due_date?: string | null; sale_balance_amount?: number }; Returns: Order };
+      complete_pos_sale_custom_split: { Args: { sale_order_number: string; sale_customer_id: string | null; sale_staff_user_id: string | null; sale_staff_name: string; sale_staff_role: string; sale_items: Json; sale_split_payments: Json }; Returns: Order };
       complete_pos_offline_cash_sale: { Args: { sale_offline_transaction_id: string; sale_offline_device_id: string; sale_staff_user_id: string; sale_order_number: string; sale_customer_id: string | null; sale_subtotal: number; sale_vat: number; sale_total: number; sale_staff_name: string; sale_staff_role: string; sale_items: Json; sale_cash_received: number; sale_payload: Json }; Returns: Order };
       open_pos_cash_session: { Args: { target_employee_id: string; target_warehouse_id: string; target_opening_balance: number; target_opening_notes?: string }; Returns: PosSession };
       close_pos_cash_session: { Args: { target_session_id: string; target_employee_id: string; target_closing_balance: number; target_closing_notes?: string }; Returns: PosSession };
@@ -356,6 +359,9 @@ export type Order = {
   delivery_confirmed_at: string | null;
   delivery_confirmed_by: string | null;
   payment_access_token_hash: string | null;
+  sale_mode: "PAID" | "DEPOSIT" | "CREDIT";
+  balance_amount: number;
+  due_date: string | null;
   notes: string | null;
   created_by: string | null;
   created_at: string;
@@ -392,6 +398,9 @@ export type OrderInsert = {
   delivery_confirmed_at?: string | null;
   delivery_confirmed_by?: string | null;
   payment_access_token_hash?: string | null;
+  sale_mode?: "PAID" | "DEPOSIT" | "CREDIT";
+  balance_amount?: number;
+  due_date?: string | null;
   notes?: string | null;
 };
 export type OrderItem = { 
@@ -406,9 +415,10 @@ export type OrderItem = {
   quantity: number; 
   discount: number; 
   vat: number; 
-  line_total: number 
+  line_total: number;
+  cost_price_snapshot: number | null;
 };
-export type OrderItemInsert = Omit<OrderItem, "id"> & { id?: string };
+export type OrderItemInsert = Omit<OrderItem, "id" | "cost_price_snapshot"> & { id?: string; cost_price_snapshot?: number | null };
 export type Payment = { id: string; order_id: string; method: "MPESA" | "CASH" | "CARD" | "BANK_TRANSFER" | "PAY_ON_PICKUP" | "COD"; status: PaymentStatus; amount: number; currency: string; provider: string | null; created_at: string; updated_at: string };
 export type PaymentInsert = Omit<Payment, "id" | "created_at" | "updated_at" | "currency" | "provider"> & { id?: string; currency?: string; provider?: string | null };
 export type Refund = { id: string; payment_id: string; amount: number; reason: string; status: PaymentStatus; requested_by: string | null; approved_by: string | null; created_at: string; updated_at: string };

@@ -528,7 +528,7 @@ export async function getCatalogProductCount(
     if (error) throw error;
     return count ?? 0;
   } catch (err) {
-    if (/fetch failed|failed to fetch|network/i.test(err instanceof Error ? `${err.name} ${err.message}` : String(err))) {
+    if (/abort|fetch failed|failed to fetch|network/i.test(err instanceof Error ? `${err.name} ${err.message}` : String(err))) {
       return process.env.NODE_ENV === "development" ? getFilteredProducts(options).length : 0;
     }
     console.error("Exception counting catalog products:", err);

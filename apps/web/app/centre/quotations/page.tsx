@@ -8,6 +8,7 @@ import { businessDocumentStatuses } from "@/lib/documents/business-document-type
 import type { BusinessDocumentStatus } from "@/lib/documents/business-document-types";
 import { getActiveBusinessQuotationValue, getBusinessQuotationStatusCount } from "@/lib/documents/business-quotation-pipeline";
 import { redirect } from "next/navigation";
+import { WorkspaceState } from "@/components/workspace-state";
 
 export const dynamic = "force-dynamic";
 
@@ -143,12 +144,12 @@ export default async function BusinessQuotationDeskPage() {
               ))}
             </div>
           ) : (
-            <div className="quotation-desk-empty">
-              <FileText size={22} />
-              <strong>No business quotations yet</strong>
-              <p>Create the first quotation to start the internal pipeline. Customer-service quotations remain in the customer account system.</p>
-              <Link className="text-link" href={createQuotationUrl}>Create a business quotation <ArrowRight size={15} /></Link>
-            </div>
+            <WorkspaceState
+              type="empty"
+              title="No business quotations yet"
+              description="Create the first quotation to start the internal pipeline."
+              action={<Link className="text-link" href={createQuotationUrl}>Create a business quotation <ArrowRight size={15} /></Link>}
+            />
           )}
         </section>
 

@@ -39,36 +39,39 @@ const accountLinks = [
 export default async function AccountPage() {
   const context = await requireAuthenticated();
   const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  const [profileResult, customerResult, wishlistResult] = await Promise.all([
-    supabase
+  const isDevelopmentBypass = context.userId === "dev-bypass-user";
+  const user = isDevelopmentBypass ? null : (await supabase.auth.getUser()).data.user;
+  const results = isDevelopmentBypass
+    ? null
+    : await Promise.all([
+        supabase
         .from("profiles")
         .select("full_name, phone, status")
         .eq("id", context.userId)
         .maybeSingle(),
-    supabase
+        supabase
         .from("customers")
         .select("id, name, email, phone, customer_type, status")
         .eq("user_id", context.userId)
         .maybeSingle(),
-    supabase
+        supabase
         .from("wishlists")
         .select("id")
         .eq("user_id", context.userId)
         .maybeSingle()
-  ]);
-  if (profileResult.error) {
-    console.error("Unable to load account profile:", profileResult.error);
+      ]);
+  if (results?.[0].error) {
+    console.error("Unable to load account profile:", results[0].error);
   }
-  if (customerResult.error) {
-    console.error("Unable to load account customer record:", customerResult.error);
+  if (results?.[1].error) {
+    console.error("Unable to load account customer record:", results[1].error);
   }
-  if (wishlistResult.error) {
-    console.error("Unable to load account wishlist:", wishlistResult.error);
+  if (results?.[2].error) {
+    console.error("Unable to load account wishlist:", results[2].error);
   }
-  const profileData = profileResult.error ? null : profileResult.data;
-  const customerData = customerResult.error ? null : customerResult.data;
-  const wishlist = wishlistResult.data;
+  const profileData = results && !results[0].error ? results[0].data : null;
+  const customerData = results && !results[1].error ? results[1].data : null;
+  const wishlist = results && !results[2].error ? results[2].data : null;
 
   const customer = customerData ?? {
     id: "",

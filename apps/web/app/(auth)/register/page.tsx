@@ -11,6 +11,7 @@ export default function RegisterPage() {
   const router = useRouter();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
 
   async function signUpWithGoogle() {
     setLoading(true);
@@ -95,7 +96,7 @@ export default function RegisterPage() {
         <h1>Create your account.</h1>
         <p className="auth-lead">Join Dantown for easier ordering, quotes and order tracking.</p>
         {error && <p className="auth-error">{error}</p>}
-        <button type="button" className="google-sign-in" onClick={signUpWithGoogle} disabled={loading}>
+        <button type="button" className="google-sign-in" onClick={signUpWithGoogle} disabled={loading || !termsAccepted}>
           <span className="google-mark">G</span>
           {loading ? "Connecting..." : "Join with Google"}
         </button>
@@ -120,7 +121,7 @@ export default function RegisterPage() {
           </label>
           <label>
             <span>
-              <input name="terms" type="checkbox" required /> I accept the account terms.
+              <input name="terms" type="checkbox" required checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} /> I accept the <Link href="/policies/terms">account terms</Link> and have read the <Link href="/policies/privacy">privacy notice</Link>.
             </span>
           </label>
           <button className={buttonClassName()} disabled={loading}>

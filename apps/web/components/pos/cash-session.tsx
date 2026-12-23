@@ -30,6 +30,8 @@ export function CashSessionPanel({ onSessionChange }: { onSessionChange: (id: st
   const [openingFloatText, setOpeningFloatText] = useState("");
   const [countedCashText, setCountedCashText] = useState("");
   const [notes, setNotes] = useState("");
+  const [movementAmount, setMovementAmount] = useState("");
+  const [movementReason, setMovementReason] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [multipleOpenSessions, setMultipleOpenSessions] = useState(false);
@@ -130,6 +132,20 @@ export function CashSessionPanel({ onSessionChange }: { onSessionChange: (id: st
     void submitAction({ action: "close", sessionId: value.id, countedCash: amount, notes });
   };
 
+  const handleMovement = (action: "cash-in" | "cash-out") => {
+    if (!value) return;
+    const amount = Number(movementAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setMessage("Enter a valid cash movement amount.");
+      return;
+    }
+    if (movementReason.trim().length < 3) {
+      setMessage("Enter a reason of at least three characters.");
+      return;
+    }
+    void submitAction({ action, sessionId: value.id, amount, reason: movementReason.trim() });
+  };
+
   return (
     <section className="pos-cash-session-panel">
       <div className="pos-session-header">
@@ -188,6 +204,20 @@ export function CashSessionPanel({ onSessionChange }: { onSessionChange: (id: st
               placeholder="Shift notes"
             />
           </label>
+          <div className="pos-session-movement">
+            <label>
+              <span>Amount</span>
+              <input type="number" min="0.01" step="0.01" value={movementAmount} onChange={(event) => setMovementAmount(event.target.value)} />
+            </label>
+            <label>
+              <span>Reason</span>
+              <input type="text" maxLength={500} value={movementReason} onChange={(event) => setMovementReason(event.target.value)} />
+            </label>
+            <div className="pos-session-actions">
+              <button type="button" className="button" onClick={() => handleMovement("cash-in")} disabled={saving}>Cash in</button>
+              <button type="button" className="button" onClick={() => handleMovement("cash-out")} disabled={saving}>Cash out</button>
+            </div>
+          </div>
           <div className="pos-session-actions">
             <button type="button" className="button button-primary" onClick={handleClose} disabled={loading || saving}>
               <Lock size={16} /> {saving ? "Closing…" : "Close session"}

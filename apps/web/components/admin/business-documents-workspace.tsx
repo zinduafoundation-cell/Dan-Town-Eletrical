@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { BusinessDocument, BusinessDocumentEvent, BusinessDocumentFollowUp, BusinessDocumentFollowUpStatus, BusinessDocumentType, Json } from "@dantown/database";
 import { BusinessReceipt, type BusinessReceiptLine } from "@/components/documents/business-receipt";
 import { formatBusinessDocumentDate, type BusinessDocumentSettings } from "@/lib/documents/business-document-settings";
@@ -26,7 +26,7 @@ type SourceRecord = {
   tax: number;
   lines: Array<{ name: string; sku: string | null; quantity: number; unitPrice: number }>;
 };
-type SearchFilters = { q: string; group: string; type: string; status: string; year: string; from: string; to: string; sort: "newest" | "oldest"; page: number };
+type SearchFilters = { q: string; group: string; type: string; status: string; expired: boolean; year: string; from: string; to: string; sort: "newest" | "oldest"; page: number };
 type BusinessDocumentStatistics = {
   total: number;
   drafts: number;
@@ -104,6 +104,7 @@ function documentUrl(filters: SearchFilters, page: number) {
   if (filters.from) params.set("from", filters.from);
   if (filters.to) params.set("to", filters.to);
   if (filters.sort === "oldest") params.set("sort", filters.sort);
+  if (filters.expired) params.set("expired", "1");
   if (page > 1) params.set("page", String(page));
   return `/admin/documents${params.size ? `?${params.toString()}` : ""}`;
 }
@@ -128,6 +129,7 @@ export function BusinessDocumentsWorkspace({
   const [selectedId, setSelectedId] = useState<string | null>(initialDocuments[0]?.id ?? null);
   const [editingDocumentId, setEditingDocumentId] = useState<string | null>(null);
   const [editingVersion, setEditingVersion] = useState<number | null>(null);
+  const editingVersionRef = useRef<number | null>(null);
   const selected = documents.find((document) => document.id === selectedId) ?? null;
   const isEditing = editingDocumentId !== null;
   const [documentType, setDocumentType] = useState<BusinessDocumentType>("QUOTATION");
@@ -213,6 +215,7 @@ export function BusinessDocumentsWorkspace({
   function resetForm() {
     setEditingDocumentId(null);
     setEditingVersion(null);
+    editingVersionRef.current = null;
     setDocumentType("QUOTATION");
     setDocumentTitle("");
     setCounterpartyType("CUSTOMER");
@@ -238,6 +241,60 @@ export function BusinessDocumentsWorkspace({
     setCatalogueQuery("");
     setCatalogueResults([]);
   }
+
+  useEffect(() => {
+    if (!isEditing || !editingDocumentId || editingVersionRef.current === null) return;
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/admin/business-documents/${encodeURIComponent(editingDocumentId)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            documentType,
+            expectedVersion: editingVersionRef.current,
+            documentTitle: documentTitle.trim() || null,
+            counterpartyType,
+            customerName: customerName.trim() || null,
+            customerContact: customerContact.trim() || null,
+            taxPin: taxPin.trim() || null,
+            issueDate,
+            dueDate: dueDate || null,
+            paymentMethod: paymentMethod.trim() || null,
+            paymentTerms: paymentTerms.trim() || null,
+            relatedReference: relatedReference.trim() || null,
+            relatedDocumentId: relatedDocumentId || null,
+            preparedBy: preparedBy.trim() || null,
+            checkedBy: checkedBy.trim() || null,
+            approvedBy: approvedBy.trim() || null,
+            termsAndConditions,
+            discount,
+            tax,
+            notes,
+            lineItems: lines.filter((line) => line.name.trim()).map((line) => ({
+              productId: line.productId,
+              name: line.name.trim(),
+              sku: line.sku.trim() || null,
+              quantity: line.quantity,
+              unitPrice: line.unitPrice,
+            })),
+          }),
+        });
+        const result = await response.json() as { data?: BusinessDocument; error?: string };
+        if (!response.ok || !result.data) return;
+        setDocuments((current) => current.map((document) => document.id === result.data!.id ? result.data! : document));
+        editingVersionRef.current = result.data.version;
+        setEditingVersion(result.data.version);
+      } catch {
+        // The next edit or manual save retries the draft update.
+      }
+    }, 1800);
+    return () => window.clearTimeout(timer);
+  }, [
+    approvedBy, checkedBy, counterpartyType, customerContact, customerName, discount,
+    documentTitle, documentType, dueDate, editingDocumentId,
+    isEditing, issueDate, lines, notes, paymentMethod, paymentTerms, preparedBy,
+    relatedDocumentId, relatedReference, tax, taxPin, termsAndConditions,
+  ]);
 
   async function searchCatalogue() {
     if (catalogueQuery.trim().length < 2) return;
@@ -322,6 +379,10 @@ export function BusinessDocumentsWorkspace({
         ? current.map((document) => document.id === result.data!.id ? result.data! : document)
         : [result.data!, ...current].slice(0, 50));
       setSelectedId(result.data.id);
+      if (isEditing) {
+        editingVersionRef.current = result.data.version;
+        setEditingVersion(result.data.version);
+      }
       if (!isEditing) {
         setEvents((current) => [{
           id: `new-${result.data!.id}`,
@@ -384,15 +445,21 @@ export function BusinessDocumentsWorkspace({
       unitPrice: line.unit_price,
     })) : [{ productId: null, name: "", sku: "", quantity: 1, unitPrice: 0 }]);
     setEditingDocumentId(selected.id);
+    editingVersionRef.current = selected.version;
     setEditingVersion(selected.version);
     setMessage(`Editing draft ${selected.document_number}. Its type, issue date, and source links remain fixed so the assigned number and origin stay valid.`);
   }
 
   function duplicateSelectedQuotation() {
     if (!selected || selected.document_type !== "QUOTATION" || isEditing) return;
+      const revisionCount = documents.filter((document) =>
+        document.document_type === "QUOTATION" && document.related_document_id === selected.id
+      ).length + 1;
+      const revisionLabel = `R${revisionCount}`;
+      const baseTitle = (selected.document_title ?? "").replace(/\s+[—-]\s+R\d+$/i, "").trim();
     const savedLines = readLines(selected.line_items);
     setDocumentType("QUOTATION");
-    setDocumentTitle(selected.document_title ?? "");
+    setDocumentTitle(`${baseTitle ? `${baseTitle} — ` : ""}${revisionLabel}`);
     setCounterpartyType(selected.counterparty_type);
     setCustomerName(selected.customer_name ?? "");
     setCustomerContact(selected.customer_contact ?? "");
@@ -402,7 +469,7 @@ export function BusinessDocumentsWorkspace({
     setPaymentMethod(selected.payment_method ?? "");
     setPaymentTerms(selected.payment_terms ?? "");
     setRelatedReference("");
-    setRelatedDocumentId("");
+    setRelatedDocumentId(selected.id);
     setPreparedBy("");
     setCheckedBy("");
     setApprovedBy("");
@@ -419,7 +486,42 @@ export function BusinessDocumentsWorkspace({
     })) : [{ productId: null, name: "", sku: "", quantity: 1, unitPrice: 0 }]);
     setEditingDocumentId(null);
     setEditingVersion(null);
-    setMessage(`Ready to create a new draft from ${selected.document_number}. Saving assigns a new quotation number; the original stays unchanged.`);
+    setMessage(`Ready to create revision ${revisionLabel} from ${selected.document_number}. Saving assigns a new quotation number and keeps the original linked; sent quotations are never overwritten.`);
+    document.getElementById("business-document-create")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function prepareAcceptedQuotationDocument(targetType: "INVOICE" | "DELIVERY_NOTE") {
+    if (!selected || selected.document_type !== "QUOTATION" || selected.document_status !== "CONFIRMED" || isEditing) return;
+    const savedLines = readLines(selected.line_items);
+    setDocumentType(targetType);
+    setDocumentTitle(targetType === "INVOICE" ? `Invoice for ${selected.document_number}` : `Delivery note for ${selected.document_number}`);
+    setCounterpartyType("CUSTOMER");
+    setCustomerName(selected.customer_name ?? "");
+    setCustomerContact(selected.customer_contact ?? "");
+    setTaxPin(selected.tax_pin ?? "");
+    setIssueDate(new Date().toISOString().slice(0, 10));
+    setDueDate(targetType === "INVOICE" ? (selected.due_date ?? "") : "");
+    setPaymentMethod(selected.payment_method ?? "");
+    setPaymentTerms(selected.payment_terms ?? "");
+    setRelatedReference(selected.related_reference ?? "");
+    setRelatedDocumentId(selected.id);
+    setPreparedBy(selected.prepared_by ?? "");
+    setCheckedBy(selected.checked_by ?? "");
+    setApprovedBy(selected.approved_by ?? "");
+    setTermsAndConditions(selected.terms_and_conditions);
+    setDiscount(Number(selected.discount));
+    setTax(Number(selected.tax));
+    setNotes(selected.notes);
+    setLines(savedLines.length ? savedLines.map((line) => ({
+      productId: typeof line.product_id === "string" ? line.product_id : null,
+      name: line.name,
+      sku: line.sku ?? "",
+      quantity: line.quantity,
+      unitPrice: line.unit_price,
+    })) : [{ productId: null, name: "", sku: "", quantity: 1, unitPrice: 0 }]);
+    setEditingDocumentId(null);
+    setEditingVersion(null);
+    setMessage(`Prepared a linked ${targetType === "INVOICE" ? "invoice" : "delivery note"} draft from accepted quotation ${selected.document_number}. Review and save before issuing.`);
     document.getElementById("business-document-create")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
@@ -546,6 +648,15 @@ export function BusinessDocumentsWorkspace({
       <div className="business-document-truth-note no-print">
         This workspace creates document records and printable drafts. Invoice totals are not payment balances. It does not record payments, change stock, create orders, file KRA/eTIMS returns, or certify legal compliance. Receipts are generated only from verified successful payments.
       </div>
+      {filters.type === "QUOTATION" && (
+        <nav className="quotation-book-tabs no-print" aria-label="Quotation book status">
+          <Link href={documentUrl({ ...filters, status: "DRAFT" }, 1)}>Drafts</Link>
+          <Link href={documentUrl({ ...filters, status: "SENT" }, 1)}>Sent</Link>
+          <Link href={documentUrl({ ...filters, status: "CONFIRMED" }, 1)}>Accepted</Link>
+          <Link href={documentUrl({ ...filters, status: "", from: "", to: "", expired: true }, 1)}>Expired</Link>
+          <Link href={documentUrl({ ...filters, status: "", from: "", to: "", expired: false }, 1)}>All</Link>
+        </nav>
+      )}
       {message && <p className="catalog-manager-message no-print" role="status">{message}</p>}
 
       <nav className="business-document-groups no-print" aria-label="Business document categories">
@@ -582,7 +693,7 @@ export function BusinessDocumentsWorkspace({
         <label>Issue date to<input name="to" type="date" defaultValue={filters.to} /></label>
         <label>Sort by<select name="sort" defaultValue={filters.sort}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label>
         <button className="button button-primary" type="submit">Search documents</button>
-        {(filters.q || filters.type || filters.status || filters.year || filters.from || filters.to || filters.sort === "oldest") && <Link href={documentUrl({ ...filters, q: "", type: "", status: "", year: "", from: "", to: "", sort: "newest" }, 1)}>Clear filters</Link>}
+        {(filters.q || filters.type || filters.status || filters.expired || filters.year || filters.from || filters.to || filters.sort === "oldest") && <Link href={documentUrl({ ...filters, q: "", type: "", status: "", expired: false, year: "", from: "", to: "", sort: "newest" }, 1)}>Clear filters</Link>}
       </form>
 
       <div className="business-documents-grid">
@@ -713,7 +824,11 @@ export function BusinessDocumentsWorkspace({
             <button className={`business-document-list-item${selected?.id === document.id ? " is-selected" : ""}`} type="button" key={document.id} onClick={() => void selectDocument(document)}>
               <strong>{document.document_number} <span className="business-document-status">{statusLabel(document.document_status)}</span></strong>
               <span>{titleFor(document.document_type, document.document_title)}{document.customer_name ? ` · ${document.customer_name}` : ""}</span>
-              <small>{new Date(`${document.issue_date}T00:00:00`).toLocaleDateString()} · {money(Number(document.total))}</small>
+              <small>
+                {new Date(`${document.issue_date}T00:00:00`).toLocaleDateString()}
+                {document.due_date ? ` · Expiry ${new Date(`${document.due_date}T00:00:00`).toLocaleDateString()}` : ""}
+                {" · "}{money(Number(document.total))}
+              </small>
             </button>
           ))}</div> : <div className="business-document-empty"><h3>No matching saved documents</h3><p>This section is empty until a real document record is saved. No sample or demo records are added.</p></div>}
           {pageCount > 1 && <nav className="business-document-pagination" aria-label="Document pages">
@@ -729,7 +844,11 @@ export function BusinessDocumentsWorkspace({
               <div><p className="eyebrow">Record detail</p><h2>{selected.document_number}</h2><p>{titleFor(selected.document_type, selected.document_title)} · {statusLabel(selected.document_status)}</p></div>
               <div className="business-document-detail-actions">
                 <button className="button button-secondary" type="button" onClick={() => window.print()}>Print / save PDF</button>
-                {selected.document_type === "QUOTATION" && <button className="button button-secondary" type="button" disabled={isEditing} onClick={duplicateSelectedQuotation}>Duplicate as new draft</button>}
+                {selected.document_type === "QUOTATION" && <button className="button button-secondary" type="button" disabled={isEditing} onClick={duplicateSelectedQuotation}>Create revision R1/R2</button>}
+                {selected.document_type === "QUOTATION" && selected.document_status === "CONFIRMED" && <>
+                  <button className="button button-secondary" type="button" disabled={isEditing} onClick={() => prepareAcceptedQuotationDocument("INVOICE")}>Prepare invoice</button>
+                  <button className="button button-secondary" type="button" disabled={isEditing} onClick={() => prepareAcceptedQuotationDocument("DELIVERY_NOTE")}>Prepare delivery note</button>
+                </>}
                 {allowedNextStatus[selected.document_status].length > 0 && <label className="business-document-status-action">Change status<select value="" disabled={statusSaving} onChange={(event) => { if (event.target.value) void changeStatus(event.target.value as BusinessDocument["document_status"]); }}><option value="">Choose status</option>{allowedNextStatus[selected.document_status].map((status) => <option value={status} key={status}>{statusLabel(status)}</option>)}</select></label>}
               </div>
             </div>
@@ -780,6 +899,7 @@ export function BusinessDocumentsWorkspace({
             paymentMethod={selected.payment_method}
             paymentTerms={selected.payment_terms}
             dueDate={selected.due_date ? formatBusinessDocumentDate(selected.due_date, settings) : null}
+            documentStatus={selected.document_status}
             notes={[selected.notes, `Document status: ${statusLabel(selected.document_status)}`].filter(Boolean).join("\n")}
             taxPin={selected.tax_pin}
             relatedReference={selected.related_reference ?? documents.find((document) => document.id === selected.related_document_id)?.document_number ?? null}

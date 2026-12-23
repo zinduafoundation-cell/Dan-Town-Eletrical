@@ -18,6 +18,18 @@ const cashSessionActionSchema = z.discriminatedUnion("action", [
     sessionId: z.string().uuid(),
     countedCash: z.number().finite().min(0).max(1_000_000_000),
     notes: z.string().trim().max(500).default("")
+  }),
+  z.object({
+    action: z.literal("cash-in"),
+    sessionId: z.string().uuid(),
+    amount: z.number().finite().positive().max(1_000_000_000),
+    reason: z.string().trim().min(3).max(500)
+  }),
+  z.object({
+    action: z.literal("cash-out"),
+    sessionId: z.string().uuid(),
+    amount: z.number().finite().positive().max(1_000_000_000),
+    reason: z.string().trim().min(3).max(500)
   })
 ]);
 
@@ -164,7 +176,7 @@ export async function POST(request: Request) {
         rpcError = error.message;
         errorStatus = error.message.includes("already exists") || error.message.includes("active warehouse") ? 409 : 500;
       }
-    } else {
+    } else if (parsed.data.action === "close") {
       const { error } = await supabase.rpc("close_pos_cash_session", {
         target_session_id: parsed.data.sessionId,
         target_employee_id: staff.userId,
@@ -176,6 +188,34 @@ export async function POST(request: Request) {
         errorStatus = error.message.includes("already closed") ? 409
           : error.message.includes("not found") ? 404 : 500;
       }
+    } else {
+      const { data: session, error: sessionError } = await supabase
+        .from("pos_sessions")
+        .select("id,status,employee_id")
+        .eq("id", parsed.data.sessionId)
+        .eq("employee_id", staff.userId)
+        .eq("status", "OPEN")
+        .maybeSingle();
+      if (sessionError) throw sessionError;
+      if (!session) {
+        return NextResponse.json({ error: "The open cash session could not be found." }, { status: 409 });
+      }
+      const movementType = parsed.data.action === "cash-in" ? "PAID_IN" : "PAID_OUT";
+      const { error: movementError } = await supabase.from("cash_movements").insert({
+        session_id: session.id,
+        movement_type: movementType,
+        amount: parsed.data.amount,
+        reason: parsed.data.reason,
+        created_by: staff.userId,
+      });
+      if (movementError) throw movementError;
+      await supabase.from("audit_logs").insert({
+        user_id: staff.userId,
+        action: movementType === "PAID_IN" ? "POS_CASH_IN" : "POS_CASH_OUT",
+        resource_type: "pos_session",
+        resource_id: session.id,
+        new_data: { amount: parsed.data.amount, reason: parsed.data.reason },
+      });
     }
 
     if (rpcError) {

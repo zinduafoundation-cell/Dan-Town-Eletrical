@@ -27,6 +27,9 @@ export type CentreMetrics = {
   aiRequestsToday: number;
   aiHeldActionsToday: number;
   aiFailuresToday: number;
+  grossProfitToday: number | null;
+  marginToday: number | null;
+  costMissingLinesToday: number;
 };
 
 export type CentreMetricsResult = {
@@ -58,6 +61,9 @@ const emptyMetrics: CentreMetrics = {
   aiRequestsToday: 0,
   aiHeldActionsToday: 0,
   aiFailuresToday: 0,
+  grossProfitToday: null,
+  marginToday: null,
+  costMissingLinesToday: 0,
 };
 
 function asNumber(value: number | string | null | undefined) {
@@ -95,6 +101,9 @@ export async function getCentreMetrics(permissions: Permission[]): Promise<Centr
         aiRequestsToday: asNumber(data.ai_requests_today),
         aiHeldActionsToday: asNumber(data.ai_held_actions_today),
         aiFailuresToday: asNumber(data.ai_failures_today),
+        grossProfitToday: null,
+        marginToday: null,
+        costMissingLinesToday: 0,
       }, permissions),
     };
   }
@@ -113,7 +122,7 @@ async function getLegacyMetrics(): Promise<CentreMetricsResult> {
   start.setHours(0, 0, 0, 0);
 
   const [{ data: ordersToday }, { count: productCount }, { count: customerCount }, { data: inventory }, { data: sessions }, { data: syncRecords, error: offlineSyncError }] = await Promise.all([
-    supabase.from("orders").select("total,payment_status,order_status,sales_channel").gte("created_at", start.toISOString()),
+    supabase.from("orders").select("id,total,payment_status,order_status,sales_channel").gte("created_at", start.toISOString()),
     supabase.from("products").select("id", { count: "exact", head: true }),
     supabase.from("customers").select("id", { count: "exact", head: true }),
     supabase.from("inventory").select("quantity,reserved_quantity,reorder_level"),
@@ -122,6 +131,17 @@ async function getLegacyMetrics(): Promise<CentreMetricsResult> {
   ]);
 
   const paidToday = (ordersToday ?? []).filter((order) => order.payment_status === "SUCCESS");
+  const paidOrderIds = paidToday.map((order) => order.id);
+  const { data: paidItems } = paidOrderIds.length
+    ? await supabase.from("order_items").select("quantity,line_total,cost_price_snapshot").in("order_id", paidOrderIds)
+    : { data: [] };
+  const costKnownItems = (paidItems ?? []).filter((item) => item.cost_price_snapshot !== null);
+  const costMissingLinesToday = (paidItems ?? []).filter((item) => item.cost_price_snapshot === null).length;
+  const grossProfitToday = costMissingLinesToday === 0 && paidItems?.length
+    ? costKnownItems.reduce((sum, item) => sum + Number(item.line_total) - Number(item.cost_price_snapshot ?? 0) * Number(item.quantity), 0)
+    : null;
+  const revenueToday = paidToday.reduce((sum, order) => sum + Number(order.total || 0), 0);
+  const marginToday = grossProfitToday !== null && revenueToday > 0 ? grossProfitToday / revenueToday : null;
   const posSales = paidToday.filter((order) => order.sales_channel === "POS");
   const onlineSales = paidToday.filter((order) => order.sales_channel === "ONLINE");
   const availableInventory = inventory ?? [];
@@ -153,6 +173,9 @@ async function getLegacyMetrics(): Promise<CentreMetricsResult> {
       aiRequestsToday: 0,
       aiHeldActionsToday: 0,
       aiFailuresToday: 0,
+      grossProfitToday,
+      marginToday,
+      costMissingLinesToday,
     },
   };
 }

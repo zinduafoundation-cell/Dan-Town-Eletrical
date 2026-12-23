@@ -65,6 +65,28 @@ describe("server authentication routes", () => {
     expect(cookieSet).not.toHaveBeenCalled();
   });
 
+  it("locks a login identity after five failed password attempts", async () => {
+    mocks.createSupabaseServerClient.mockResolvedValue({
+      auth: { signInWithPassword: vi.fn().mockResolvedValue({ error: new Error("invalid credentials") }) },
+    });
+    mocks.cookies.mockResolvedValue({ set: vi.fn() });
+
+    const makeRequest = () => new Request("https://shop.example/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-forwarded-for": "203.0.113.44" },
+      body: JSON.stringify({ email: "locked@example.com", password: "wrong-password", rememberMe: false }),
+    });
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const response = await login(makeRequest());
+      if (attempt < 4) expect(response.status).toBe(401);
+    }
+
+    const lockedResponse = await login(makeRequest());
+    expect(lockedResponse.status).toBe(429);
+    expect(lockedResponse.headers.get("Retry-After")).not.toBeNull();
+  });
+
   it("signs out and clears all privileged-access cookies", async () => {
     const cookieSet = vi.fn();
     const signOut = vi.fn().mockResolvedValue({ error: null });

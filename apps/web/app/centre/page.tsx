@@ -5,6 +5,7 @@ import type { Permission } from "@dantown/shared";
 import { getAuthorizationContext, getStaffIdentity } from "@/lib/auth/server";
 import { hasBusinessCenterAccess } from "@/lib/auth/business-center-access";
 import { createSupabaseServiceClient } from "@/lib/supabase/server";
+import { CentreHome } from "@/components/centre/centre-home";
 import { PortalShell } from "@/app/portal-shell";
 import { redirect } from "next/navigation";
 import { SharedAIPanel } from "@/components/ai/shared-ai-panel";
@@ -89,18 +90,9 @@ export default async function CentrePage() {
         <div><p className="eyebrow">Your operations hub</p><h2>{greeting}, {staffIdentity.name}.</h2><p>Here&apos;s your live view of today. Search and update products directly from the catalog workspace.</p></div>
         <Link className="button button-primary" href="/admin/catalog"><Boxes size={17} /> Find or edit a product <ArrowRight size={15} /></Link>
       </section>
-      <nav aria-label="Quick actions" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 12 }}>
-        {([
-          ["New document", "/admin/documents/new", "settings.manage"],
-          ["Quotation book", "/centre/quotations", "settings.manage"],
-          ["Receipts", "/admin/documents?group=SALES&type=RECEIPT", "settings.manage"],
-          ["Point of sale", "/pos", "orders.read"],
-          ["Stock", "/admin/inventory", "inventory.read"],
-          ["Promotions and Christmas", "/admin/promotions", "products.update"],
-        ] as const).filter(([, , permission]) => hasPermission(context, permission)).map(([label, href]) => (
-          <Link key={href} href={href} className="button button-primary" style={{ minHeight: 72, justifyContent: "center", textAlign: "center" }}>{label}</Link>
-        ))}
-      </nav>
+      <CentreHome metrics={metrics} can={(permission) => hasPermission(context, permission)} />
+      <details>
+      <summary style={{ cursor: "pointer", padding: "16px 0", fontWeight: 600 }}>More details and tools</summary>
       <CommandCentreBar />
       {staffIdentity.userId && <CentreOfflineSetup
         userId={staffIdentity.userId}
@@ -123,6 +115,7 @@ export default async function CentrePage() {
       <div className="centre-metrics">
         <Metric icon={CircleDollarSign} label="Revenue today" value={`KSh ${Math.round(metrics.revenueToday).toLocaleString()}`} />
         <Metric icon={WalletCards} label="POS sales today" value={`KSh ${Math.round(metrics.posSalesToday).toLocaleString()}`} />
+        <Metric icon={CircleDollarSign} label="Gross profit today" value={metrics.grossProfitToday === null ? (metrics.costMissingLinesToday > 0 ? "Cost missing" : "Cost not available") : `KSh ${Math.round(metrics.grossProfitToday).toLocaleString()}`} />
         <Metric icon={CreditCard} label="Online sales today" value={`KSh ${Math.round(metrics.onlineSalesToday).toLocaleString()}`} />
         <Metric icon={ClipboardList} label="Orders today" value={String(metrics.ordersToday)} />
         <Metric icon={ClipboardList} label="Pending orders" value={String(metrics.pendingOrders)} />
@@ -152,6 +145,7 @@ export default async function CentrePage() {
         {reorderLines && <ReorderPanel lines={reorderLines} />}
       </div>}
       <BiometricSettings />
+      </details>
     </div>
   </PortalShell>;
 }

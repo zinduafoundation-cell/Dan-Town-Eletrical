@@ -24,6 +24,9 @@ const metricPermissions: Record<keyof CentreMetrics, Permission[]> = {
   aiRequestsToday: ["audit_logs.read"],
   aiHeldActionsToday: ["audit_logs.read"],
   aiFailuresToday: ["audit_logs.read"],
+  grossProfitToday: ["finance.read"],
+  marginToday: ["finance.read"],
+  costMissingLinesToday: ["finance.read"],
 };
 
 export function filterCentreMetricsForPermissions(

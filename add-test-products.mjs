@@ -1,10 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
+import { getSupabaseScriptConfig } from "./scripts/supabase-script-config.mjs";
 
-const supabaseUrl = "https://vldccdtuwwyumqdkyxde.supabase.co";
-const supabaseKey =
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZsZGNjZHR1d3d5dW1xZGt5eGRlIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4ODAxMDU0NywiZXhwIjoyMTAzNTg2NTQ3fQ.bYTMrsWTcDtq6QtDnLIRLG3EOpoMm-yqc-sQg6QlkBA";
-
-const supabase = createClient(supabaseUrl, supabaseKey);
+const { supabaseUrl, serviceRoleKey } = getSupabaseScriptConfig();
+const supabase = createClient(supabaseUrl, serviceRoleKey, {
+  auth: { autoRefreshToken: false, persistSession: false },
+});
 
 async function addTestProducts() {
   try {
@@ -160,7 +160,7 @@ async function addTestProducts() {
       throw invError;
     }
 
-    console.log("✅ Test products and inventory added successfully!");
+    console.log("Test products and inventory added successfully!");
   } catch (error) {
     console.error("Error:", error);
   }

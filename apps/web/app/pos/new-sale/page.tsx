@@ -2,7 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, Banknote, CreditCard, Minus, Pause, Play, Plus, Search, ShoppingCart, Sparkles, Trash2 } from "lucide-react";
+import { AlertCircle, Banknote, CreditCard, FileText, Minus, Pause, Play, Plus, Search, ShoppingCart, Sparkles, Trash2 } from "lucide-react";
 import { z } from "zod";
 import { APP_CURRENCY } from "@dantown/shared";
 import { CameraBarcodeScanner } from "@/components/pos/camera-barcode-scanner";
@@ -13,9 +13,11 @@ import { getCentreOfflineAccess, getOfflinePOSProducts, type OfflinePOSProduct }
 import { createHeldSale, getHeldSales, removeHeldSale, upsertHeldSale, type HeldSale } from "@/lib/pos/held-sales";
 import { showPOSReceiptEffect } from "@/lib/pos/receipt-effect";
 import { boughtTogether, money, parseSmartLine, topPicks } from "@/lib/pos/smart";
+import { SharedLookup } from "@/components/shared-lookup";
+import { useRouter } from "next/navigation";
 
 type Product = OfflinePOSProduct;
-type CartItem = Product & { cartQty: number };
+type CartItem = Product & { cartQty: number; unitPrice: number; discount: number; approvalId: string | null };
 type Customer = { id: string; name: string; phone: string | null; email: string | null };
 
 const cashCheckoutResponseSchema = z.object({
@@ -63,18 +65,25 @@ async function fetchProducts(search: string, limit = 100): Promise<Product[]> {
 }
 
 export default function NewSalePage() {
+  const router = useRouter();
   const [products, setProducts] = useState<Product[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [isOnline, setIsOnline] = useState(true);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
+  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+  const [stockFilter, setStockFilter] = useState<"all" | "in" | "low">("all");
   const [customerName, setCustomerName] = useState("Walk-in Customer");
   const [customerSearch, setCustomerSearch] = useState("");
-  const [customers, setCustomers] = useState<Customer[]>([]);
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
-  const [paymentEmail, setPaymentEmail] = useState("");
-  const [tenderMethod, setTenderMethod] = useState<"CASH" | "PESAPAL">("PESAPAL");
+  const [tenderMethod, setTenderMethod] = useState<"CASH" | "MPESA_PAYBILL" | "MPESA_TILL" | "MPESA_PHONE" | "CARD" | "BANK" | "CREDIT" | "DEPOSIT" | "SPLIT">("CASH");
+  const [paymentReference, setPaymentReference] = useState("");
+  const [creditDueDate, setCreditDueDate] = useState("");
+  const [depositAmount, setDepositAmount] = useState("");
+  const [splitFirst, setSplitFirst] = useState("CASH");
+  const [splitSecond, setSplitSecond] = useState("MPESA");
+  const [splitFirstAmount, setSplitFirstAmount] = useState("");
   const [cashReceived, setCashReceived] = useState("");
   const [processing, setProcessing] = useState(false);
   const [cashSessionId, setCashSessionId] = useState<string | null>(null);
@@ -94,7 +103,6 @@ export default function NewSalePage() {
           setCustomerName("Walk-in Customer");
           setCustomerSearch("");
           setSelectedCustomer(null);
-        setCustomers([]);
       }
     };
     refreshConnection();
@@ -136,24 +144,22 @@ export default function NewSalePage() {
     window.addEventListener("dantown-pos-search", listener);
     return () => window.removeEventListener("dantown-pos-search", listener);
   }, []);
-  useEffect(() => {
-    if (customerSearch.trim().length < 2) { const timer = window.setTimeout(() => setCustomers([]), 0); return () => window.clearTimeout(timer); }
-    if (!navigator.onLine) return;
-    const timer = window.setTimeout(async () => {
-      try {
-        const response = await fetch(`/api/pos/customers?q=${encodeURIComponent(customerSearch)}`);
-        if (response.ok) setCustomers((await response.json()).customers ?? []);
-      } catch (error) {
-        console.error("Unable to search POS customers.", error);
-      }
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [customerSearch]);
-
   const categories = useMemo(() => ["All", ...Array.from(new Set(products.map((product) => product.category))).sort()], [products]);
-  const visible = useMemo(() => products.filter((product) => matchesPOSProduct(product, search) && (category === "All" || product.category === category)), [products, search, category]);
-  const subtotal = cart.reduce((sum, item) => sum + item.price * item.cartQty, 0);
-  const vat = cart.reduce((sum, item) => sum + Math.round(item.price * item.cartQty * item.vatRate) / 100, 0);
+  const visible = useMemo(() => products.filter((product) =>
+    matchesPOSProduct(product, search)
+    && (category === "All" || product.category === category)
+    && (stockFilter === "all" || (stockFilter === "in" && product.qty > 0) || (stockFilter === "low" && product.qty > 0 && product.qty <= 5))
+  ), [products, search, category, stockFilter]);
+  const [pagination, setPagination] = useState({ key: "", page: 0 });
+  const paginationKey = `${search}\u0000${category}`;
+  const productPage = pagination.key === paginationKey ? pagination.page : 0;
+  const productPages = Math.max(1, Math.ceil(visible.length / 24));
+  const shownPage = Math.min(productPage, productPages - 1);
+  const subtotal = cart.reduce((sum, item) => sum + Math.max(0, item.unitPrice * item.cartQty - item.discount), 0);
+  const vat = cart.reduce((sum, item) => {
+    const lineTotal = Math.max(0, item.unitPrice * item.cartQty - item.discount);
+    return sum + Math.round(lineTotal * item.vatRate) / 100;
+  }, 0);
   const total = subtotal + vat;
   const itemCount = cart.reduce((count, item) => count + item.cartQty, 0);
   const cartIds = cart.map((item) => item.id);
@@ -166,11 +172,13 @@ export default function NewSalePage() {
     setCart((current) => {
       const existing = current.find((item) => item.id === product.id);
       if (existing && existing.cartQty + qty > product.qty) setMessage(`Only ${product.qty} of ${product.name} in stock.`);
-      return existing ? current.map((item) => item.id === product.id ? { ...item, cartQty: Math.min(item.qty, item.cartQty + qty) } : item) : [...current, { ...product, cartQty: Math.min(product.qty, qty) }];
+      return existing
+        ? current.map((item) => item.id === product.id ? { ...item, cartQty: Math.min(item.qty, item.cartQty + qty) } : item)
+        : [...current, { ...product, cartQty: Math.min(product.qty, qty), unitPrice: product.price, discount: 0, approvalId: null }];
     });
   }, []);
   const updateQuantity = (id: string, quantity: number) => setCart((current) => quantity < 1 ? current.filter((item) => item.id !== id) : current.map((item) => item.id === id ? { ...item, cartQty: Math.min(item.qty, quantity) } : item));
-  const clearSale = useCallback(() => { checkoutRequestId.current = null; setCart([]); setCustomerName("Walk-in Customer"); setCustomerSearch(""); setSelectedCustomer(null); setCustomers([]); setPaymentEmail(""); setCashReceived(""); }, []);
+  const clearSale = useCallback(() => { checkoutRequestId.current = null; setCart([]); setCustomerName("Walk-in Customer"); setCustomerSearch(""); setSelectedCustomer(null); setCashReceived(""); }, []);
 
   // Barcode (exact) -> loaded list, else ask the server. Used by scanners, camera and Enter key.
   const scanBarcode = useCallback(async (raw: string) => {
@@ -244,7 +252,7 @@ export default function NewSalePage() {
       .map((item) => {
         const product = seenProducts.get(item.id) ?? products.find((entry) => entry.id === item.id);
         if (!product || product.qty < 1) return null;
-        return { ...product, cartQty: Math.min(item.quantity, product.qty) };
+        return { ...product, cartQty: Math.min(item.quantity, product.qty), unitPrice: item.price, discount: 0, approvalId: null };
       })
       .filter((item): item is CartItem => item !== null);
     setCart(restored);
@@ -254,6 +262,43 @@ export default function NewSalePage() {
     setHeld(removeHeldSale(sale.id));
     if (restored.length < sale.cart.length) setMessage("Some held-sale items are unavailable or out of stock.");
     else setMessage(`Held sale for ${sale.customerName} restored.`);
+  };
+
+  const saveQuotation = async () => {
+    if (!cart.length) return setMessage("Add at least one item before saving a quotation.");
+    try {
+      setProcessing(true);
+      const response = await fetch("/api/admin/business-documents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          documentType: "QUOTATION",
+          documentTitle: "POS quotation",
+          counterpartyType: selectedCustomer ? "CUSTOMER" : "CUSTOMER",
+          customerName: selectedCustomer?.name ?? (customerName === "Walk-in Customer" ? null : customerName),
+          customerContact: selectedCustomer?.phone ?? null,
+          issueDate: new Date().toISOString().slice(0, 10),
+          dueDate: null,
+          discount: cart.reduce((sum, item) => sum + item.discount, 0),
+          tax: vat,
+          notes: "Created from the POS cart.",
+          lineItems: cart.map((item) => ({
+            productId: item.id,
+            name: item.name,
+            sku: item.sku,
+            quantity: item.cartQty,
+            unitPrice: item.unitPrice,
+          })),
+        }),
+      });
+      const result = await response.json() as { data?: { document_number: string }; error?: string };
+      if (!response.ok || !result.data) throw new Error(result.error ?? "Unable to save the quotation.");
+      setMessage(`Quotation ${result.data.document_number} saved. Stock and payments remain unchanged.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to save the quotation.");
+    } finally {
+      setProcessing(false);
+    }
   };
 
   const completeSale = async () => {
@@ -267,21 +312,27 @@ export default function NewSalePage() {
     if (tenderMethod === "CASH" && Math.round(cashAmount * 100) !== cashAmount * 100) {
       return setMessage("Cash received must use no more than two decimal places.");
     }
-    if (tenderMethod === "PESAPAL" && !paymentEmail.trim()) return setMessage("Enter the customer email required for Pesapal checkout.");
     const requestId = checkoutRequestId.current ?? window.crypto.randomUUID();
     checkoutRequestId.current = requestId;
     const payload = {
       requestId,
       customerId: selectedCustomer?.id ?? null,
       customerName,
-      email: paymentEmail.trim(),
       phone: selectedCustomer?.phone ?? null,
-      items: cart.map((item) => ({ productId: item.id, quantity: item.cartQty })),
+      items: cart.map((item) => ({
+        productId: item.id,
+        quantity: item.cartQty,
+        unitPrice: item.unitPrice,
+        discount: item.discount,
+        approvalId: item.approvalId,
+      })),
     };
     try {
       setProcessing(true); setMessage(null);
       if (tenderMethod === "CASH") {
         if (!isOnline) {
+          const hasCustomLine = cart.some((item) => item.unitPrice !== item.price || item.discount > 0);
+          if (hasCustomLine) throw new Error("Custom prices and discounts cannot be queued offline until server sync support is available.");
           const access = await getCentreOfflineAccess();
           if (!access?.userId || !access.permissions.includes("orders.create")) {
             throw new Error("This device has no saved staff access for offline cash sales. Connect and sign in to Centre first.");
@@ -310,7 +361,15 @@ export default function NewSalePage() {
             subtotal,
             vat,
             total,
-            items: cart.map((item) => ({ productId: item.id, quantity: item.cartQty })),
+            paymentMode: "CASH",
+            paymentMethod: "CASH",
+            items: cart.map((item) => ({
+              productId: item.id,
+              quantity: item.cartQty,
+              unitPrice: item.unitPrice,
+              discount: item.discount,
+              approvalId: item.approvalId,
+            })),
           }),
         });
         const result: unknown = await response.json();
@@ -328,16 +387,62 @@ export default function NewSalePage() {
         setMessage(`Cash sale recorded. Change due: ${money(change)}.`);
         return;
       }
-      const response = await fetch("/api/pos/pesapal-init", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-      const result = await response.json();
-      if (!response.ok || typeof result !== "object" || result === null ||
-        !("redirectUrl" in result) || typeof result.redirectUrl !== "string" ||
-        !("orderId" in result) || typeof result.orderId !== "string") {
-        throw new Error(typeof result === "object" && result !== null && "error" in result && typeof result.error === "string"
-          ? result.error
-          : "Unable to start Pesapal checkout.");
+      if (tenderMethod === "CREDIT" && (!selectedCustomer || !selectedCustomer.phone || !creditDueDate)) {
+        throw new Error("Credit sales require a named customer with a phone number and a due date.");
       }
-      window.location.assign(result.redirectUrl);
+      if (tenderMethod === "DEPOSIT" && (!depositAmount || Number(depositAmount) <= 0 || Number(depositAmount) >= total)) {
+        throw new Error("Enter a deposit greater than zero and below the sale total.");
+      }
+      if (tenderMethod === "SPLIT" && (!splitFirstAmount || Number(splitFirstAmount) <= 0 || Number(splitFirstAmount) >= total)) {
+        throw new Error("Enter two positive split amounts and ensure the first amount leaves a balance.");
+      }
+      const method = tenderMethod === "MPESA_PAYBILL" || tenderMethod === "MPESA_TILL" || tenderMethod === "MPESA_PHONE"
+        ? "MPESA"
+        : tenderMethod === "BANK"
+          ? "BANK_TRANSFER"
+          : tenderMethod === "CARD"
+            ? "CARD"
+            : "PAY_ON_PICKUP";
+      const splitPayments = tenderMethod === "SPLIT"
+        ? [
+            { method: splitFirst as "CASH" | "MPESA" | "CARD" | "BANK_TRANSFER", amount: Number(splitFirstAmount) },
+            { method: splitSecond as "CASH" | "MPESA" | "CARD" | "BANK_TRANSFER", amount: Math.round((total - Number(splitFirstAmount)) * 100) / 100 },
+          ]
+        : undefined;
+      if (splitPayments && splitPayments[0].method === splitPayments[1].method) {
+        throw new Error("Choose a second split method different from the first.");
+      }
+      const response = await fetch("/api/pos/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          requestId,
+          customerId: selectedCustomer?.id ?? null,
+          cashReceived: 0,
+          subtotal,
+          vat,
+          total,
+          paymentMode: tenderMethod === "SPLIT" ? "SPLIT" : tenderMethod === "CREDIT" ? "CREDIT" : tenderMethod === "DEPOSIT" ? "DEPOSIT" : "MANUAL",
+          paymentMethod: method,
+          paymentReference: paymentReference.trim() || null,
+          depositAmount: tenderMethod === "DEPOSIT" ? Number(depositAmount) : undefined,
+          creditDueDate: tenderMethod === "CREDIT" ? creditDueDate : undefined,
+          splitPayments,
+          items: payload.items,
+        }),
+      });
+      const result = await response.json() as { error?: string; success?: boolean; creditSale?: boolean; balance?: number; dueDate?: string | null };
+      if (!response.ok || !result.success) throw new Error(result.error ?? "Unable to record the POS payment.");
+      clearSale();
+      setPaymentReference("");
+      setDepositAmount("");
+      setCreditDueDate("");
+      setSplitFirstAmount("");
+      setMessage(tenderMethod === "CREDIT"
+        ? `Credit sale recorded. Balance: ${money(result.balance ?? total)}${result.dueDate ? ` · Due ${result.dueDate}` : ""}.`
+        : tenderMethod === "DEPOSIT"
+          ? `Deposit recorded. Balance remaining: ${money(Math.max(0, total - Number(depositAmount)))}.`
+          : "Manual payment recorded. Settlement was not confirmed automatically.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : `Unable to complete ${tenderMethod.toLowerCase()} checkout.`);
     } finally { setProcessing(false); }
@@ -360,7 +465,7 @@ export default function NewSalePage() {
 
   return <div className="px-register">
     {message && <div className="px-toast" role="status"><AlertCircle size={18} /><span>{message}</span><button type="button" onClick={() => setMessage(null)} aria-label="Dismiss">×</button></div>}
-    {!isOnline && <div className="px-toast" role="status"><AlertCircle size={18} /><span>Offline mode: saved catalogue browsing and cash-sale queueing are available. Pesapal checkout requires internet.</span></div>}
+    {!isOnline && <div className="px-toast" role="status"><AlertCircle size={18} /><span>Offline mode: saved catalogue browsing and cash-sale queueing are available.</span></div>}
 
     <section className="px-catalog">
       <div className="px-search">
@@ -371,7 +476,23 @@ export default function NewSalePage() {
       <p className="px-hint"><Sparkles size={12} /> Smart entry adds the best match · <kbd>F2</kbd> search · <kbd>F4</kbd> hold · <kbd>F8</kbd> pay</p>
       {!search && pickProducts.length > 0 && <div className="px-picks"><h3>Your quick picks</h3><div>{pickProducts.map((product) => <ProductTile key={product.id} product={product} compact />)}</div></div>}
       <div className="px-chips">{categories.map((name) => <button type="button" key={name} className={category === name ? "active" : ""} onClick={() => setCategory(name)}>{name}</button>)}</div>
-      <div className="px-grid">{loading ? <p className="px-empty">Loading products…</p> : visible.length ? visible.map((product) => <ProductTile key={product.id} product={product} />) : <p className="px-empty">No products match “{search}”.</p>}</div>
+      <div className="px-catalog-tools">
+        <div className="px-chips" aria-label="Stock filter">
+          <button type="button" className={stockFilter === "all" ? "active" : ""} onClick={() => setStockFilter("all")}>All stock</button>
+          <button type="button" className={stockFilter === "in" ? "active" : ""} onClick={() => setStockFilter("in")}>In stock</button>
+          <button type="button" className={stockFilter === "low" ? "active" : ""} onClick={() => setStockFilter("low")}>Low stock</button>
+        </div>
+        <div className="px-view-toggle" aria-label="Product layout">
+          <button type="button" className={viewMode === "grid" ? "active" : ""} onClick={() => setViewMode("grid")} aria-label="Grid view">Grid</button>
+          <button type="button" className={viewMode === "list" ? "active" : ""} onClick={() => setViewMode("list")} aria-label="List view">List</button>
+        </div>
+      </div>
+      <div className={viewMode === "list" ? "px-grid px-grid-list" : "px-grid"}>{loading ? <p className="px-empty">Loading products…</p> : visible.length ? visible.slice(shownPage * 24, (shownPage + 1) * 24).map((product) => <ProductTile key={product.id} product={product} />) : <p className="px-empty">No products match “{search}”.</p>}</div>
+      {productPages > 1 && <div className="dk-picker-bar">
+        <button type="button" disabled={shownPage === 0} onClick={() => setPagination({ key: paginationKey, page: shownPage - 1 })}>Previous</button>
+        <span>Page {shownPage + 1} of {productPages}</span>
+        <button type="button" disabled={shownPage >= productPages - 1} onClick={() => setPagination({ key: paginationKey, page: shownPage + 1 })}>Next</button>
+      </div>}
     </section>
 
     <aside className="px-cart" id="pos-cart-section">
@@ -384,23 +505,73 @@ export default function NewSalePage() {
       </div>
 
       <div className="px-lines">{cart.length === 0 ? <p className="px-empty"><ShoppingCart size={26} /><br />Scan or search to start a sale</p> : cart.map((item) => <div key={item.id} className="px-line">
-        <div><strong>{item.name}</strong><small>{money(item.price)} each{item.cartQty >= item.qty ? " · max stock" : ""}</small></div>
-        <b>{money(item.price * item.cartQty)}</b>
+        <div><strong>{item.name}</strong><small>{item.sku}</small></div>
+        <b>{money(Math.max(0, item.unitPrice * item.cartQty - item.discount))}</b>
+        <div className="px-line-price">
+          <label>Unit price
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={item.unitPrice}
+              onChange={(event) => setCart((current) => current.map((line) => line.id === item.id
+                ? { ...line, unitPrice: Math.max(0, Number(event.target.value) || 0), approvalId: null }
+                : line))}
+              aria-label={`Selling price for ${item.name}`}
+            />
+          </label>
+          <label>Discount
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={item.discount}
+              onChange={(event) => setCart((current) => current.map((line) => line.id === item.id
+                ? { ...line, discount: Math.max(0, Number(event.target.value) || 0) }
+                : line))}
+              aria-label={`Discount for ${item.name}`}
+            />
+          </label>
+        </div>
         <div className="px-qty"><button type="button" onClick={() => updateQuantity(item.id, item.cartQty - 1)} aria-label="Decrease"><Minus size={14} /></button><input type="number" min={1} max={item.qty} value={item.cartQty} onChange={(event) => updateQuantity(item.id, Number(event.target.value))} aria-label="Quantity" /><button type="button" onClick={() => updateQuantity(item.id, item.cartQty + 1)} aria-label="Increase"><Plus size={14} /></button><button type="button" className="danger" onClick={() => updateQuantity(item.id, 0)} aria-label="Remove"><Trash2 size={14} /></button></div>
       </div>)}</div>
 
       {together.length > 0 && <div className="px-together"><h3><Sparkles size={13} /> Often bought together</h3><div>{together.map((product) => <button type="button" key={product.id} onClick={() => addToCart(product)}>+ {product.name}<small>{money(product.price)}</small></button>)}</div></div>}
 
       {cart.length > 0 && <div className="px-checkout">
-        <div className="px-field"><input value={customerSearch || customerName} onChange={(event) => { setCustomerSearch(event.target.value); setCustomerName(event.target.value || "Walk-in Customer"); setSelectedCustomer(null); setPaymentEmail(""); }} placeholder={isOnline ? "Customer (optional)" : "Walk-in only while offline"} aria-label="Customer" disabled={!isOnline} />
-          {customers.length > 0 && <div className="px-dropdown">{customers.map((customer) => <button type="button" key={customer.id} onClick={() => { setSelectedCustomer(customer); setCustomerName(customer.name); setCustomerSearch(customer.name); setPaymentEmail(customer.email ?? ""); setCustomers([]); }}>{customer.name}{customer.phone ? ` · ${customer.phone}` : ""}</button>)}</div>}</div>
+        <div className="px-field">
+          {isOnline ? (
+            <SharedLookup
+              kind="customer"
+              label="Customer"
+              value={customerSearch || customerName}
+              placeholder="Customer (optional)"
+              onChange={(value) => {
+                setCustomerSearch(value);
+                setCustomerName(value || "Walk-in Customer");
+                setSelectedCustomer(null);
+              }}
+              onSelect={(customer) => {
+                setSelectedCustomer({ id: customer.id, name: customer.title, phone: customer.phone ?? null, email: customer.email ?? null });
+                setCustomerName(customer.title);
+                setCustomerSearch(customer.title);
+              }}
+              onAddNew={() => router.push("/admin/customers")}
+            />
+          ) : <input value="Walk-in Customer" readOnly aria-label="Customer" />}
+        </div>
         <div className="px-tenders" aria-label="Payment method">
           <button type="button" className={tenderMethod === "CASH" ? "active" : ""} onClick={() => setTenderMethod("CASH")}>
             <Banknote size={18} /> Cash
           </button>
-          <button type="button" className={tenderMethod === "PESAPAL" ? "active" : ""} onClick={() => setTenderMethod("PESAPAL")} disabled={!isOnline}>
-            <CreditCard size={18} /> Pesapal
-          </button>
+          <button type="button" className={tenderMethod === "MPESA_PAYBILL" ? "active" : ""} onClick={() => setTenderMethod("MPESA_PAYBILL")} disabled={!isOnline}>M-Pesa<br />Paybill</button>
+          <button type="button" className={tenderMethod === "MPESA_TILL" ? "active" : ""} onClick={() => setTenderMethod("MPESA_TILL")} disabled={!isOnline}>M-Pesa<br />Till</button>
+          <button type="button" className={tenderMethod === "MPESA_PHONE" ? "active" : ""} onClick={() => setTenderMethod("MPESA_PHONE")} disabled={!isOnline}>M-Pesa<br />Phone</button>
+          <button type="button" className={tenderMethod === "CARD" ? "active" : ""} onClick={() => setTenderMethod("CARD")} disabled={!isOnline}><CreditCard size={18} /> Card</button>
+          <button type="button" className={tenderMethod === "BANK" ? "active" : ""} onClick={() => setTenderMethod("BANK")} disabled={!isOnline}>Bank</button>
+          <button type="button" className={tenderMethod === "CREDIT" ? "active" : ""} onClick={() => setTenderMethod("CREDIT")} disabled={!isOnline}>Credit</button>
+          <button type="button" className={tenderMethod === "DEPOSIT" ? "active" : ""} onClick={() => setTenderMethod("DEPOSIT")} disabled={!isOnline}>Deposit</button>
+          <button type="button" className={tenderMethod === "SPLIT" ? "active" : ""} onClick={() => setTenderMethod("SPLIT")} disabled={!isOnline}>Split</button>
         </div>
         {tenderMethod === "CASH" ? (
           <label className="px-field">
@@ -418,33 +589,59 @@ export default function NewSalePage() {
             {Number(cashReceived) >= total && <small>Change due: {money(Number(cashReceived) - total)}</small>}
           </label>
         ) : (
-          <label className="px-field">
-            <input
-              type="email"
-              autoComplete="email"
-              value={paymentEmail}
-              onChange={(event) => setPaymentEmail(event.target.value)}
-              placeholder="Customer email for Pesapal"
-              aria-label="Customer email for Pesapal"
-              required
-              disabled={!isOnline}
-            />
-          </label>
+          <div className="px-manual-payments">
+            {["MPESA_PAYBILL","MPESA_TILL","MPESA_PHONE","CARD","BANK"].includes(tenderMethod) && (
+              <label className="px-field">Payment reference / confirmation
+                <input value={paymentReference} onChange={(event) => setPaymentReference(event.target.value)} placeholder="Transaction code or statement reference" required />
+                <small>Without a live provider integration, this is recorded as manually confirmed.</small>
+              </label>
+            )}
+            {tenderMethod === "CREDIT" && (
+              <div className="px-splitrow">
+                <label>Credit due date<input type="date" value={creditDueDate} min={new Date().toISOString().slice(0,10)} onChange={(event) => setCreditDueDate(event.target.value)} required /></label>
+                <p className="px-offline-note">Credit is only allowed for a named customer with a phone number and remaining credit limit.</p>
+              </div>
+            )}
+            {tenderMethod === "DEPOSIT" && (
+              <label className="px-field">Deposit paid
+                <input type="number" min="0.01" max={total} step="0.01" value={depositAmount} onChange={(event) => setDepositAmount(event.target.value)} required />
+                <small>Balance remaining: {money(Math.max(0, total - Number(depositAmount || 0)))}</small>
+              </label>
+            )}
+            {tenderMethod === "SPLIT" && (
+              <div className="px-splitrow">
+                <label>First method<select value={splitFirst} onChange={(event) => setSplitFirst(event.target.value)}><option value="CASH">Cash</option><option value="MPESA">M-Pesa</option><option value="CARD">Card</option><option value="BANK_TRANSFER">Bank</option></select></label>
+                <label>First amount<input type="number" min="0.01" max={total} step="0.01" value={splitFirstAmount} onChange={(event) => setSplitFirstAmount(event.target.value)} required /></label>
+                <label>Second method<select value={splitSecond} onChange={(event) => setSplitSecond(event.target.value)}><option value="CASH">Cash</option><option value="MPESA">M-Pesa</option><option value="CARD">Card</option><option value="BANK_TRANSFER">Bank</option></select></label>
+                <p className="px-change">Remaining <b>{money(Math.max(0, total - Number(splitFirstAmount || 0)))}</b></p>
+              </div>
+            )}
+          </div>
         )}
         <div className="px-totals"><p><span>Subtotal</span><b>{money(subtotal)}</b></p><p><span>VAT</span><b>{money(vat)}</b></p></div>
         <button
           type="button"
           className="px-pay"
           onClick={completeSale}
-          disabled={processing || (!isOnline && tenderMethod !== "CASH") || (tenderMethod === "CASH" ? (isOnline && !cashSessionId) || Number(cashReceived) < total : !paymentEmail.trim())}
+          disabled={processing || (!isOnline && tenderMethod !== "CASH") || (tenderMethod === "CASH" ? (isOnline && !cashSessionId) || Number(cashReceived) < total : tenderMethod === "CREDIT" ? !selectedCustomer || !creditDueDate : tenderMethod === "DEPOSIT" ? !depositAmount || Number(depositAmount) <= 0 || Number(depositAmount) >= total : tenderMethod === "SPLIT" ? !splitFirstAmount || Number(splitFirstAmount) <= 0 || Number(splitFirstAmount) >= total || splitFirst === splitSecond : !paymentReference.trim())}
         >
           <span>{processing
-            ? tenderMethod === "CASH" ? "Recording cash sale…" : "Connecting to Pesapal…"
-            : tenderMethod === "CASH" ? "Confirm cash received" : "Pay with Pesapal"}</span>
+            ? tenderMethod === "CASH" ? "Recording cash sale…" : "Recording payment…"
+            : tenderMethod === "CASH" ? "Confirm cash received" : tenderMethod === "CREDIT" ? "Record credit sale" : tenderMethod === "DEPOSIT" ? "Record deposit" : tenderMethod === "SPLIT" ? "Record split payment" : "Confirm manually"}</span>
           <strong>{money(total)}</strong>
         </button>
       </div>}
     </aside>
+    <nav className="px-action-bar" aria-label="POS main actions">
+      <button type="button" onClick={clearSale}><Plus size={18} /><span>New sale</span></button>
+      <button type="button" onClick={holdSale} disabled={!cart.length}><Pause size={18} /><span>Hold</span></button>
+      <button type="button" onClick={() => {
+        const heldMenu = document.querySelector<HTMLDetailsElement>(".px-held");
+        if (heldMenu) heldMenu.open = true;
+      }} disabled={!held.length}><Play size={18} /><span>Recall</span></button>
+      <button type="button" onClick={() => void saveQuotation()} disabled={!cart.length || processing}><FileText size={18} /><span>Quotation</span></button>
+      <button type="button" className="px-action-pay" onClick={() => void completeSale()} disabled={!cart.length || processing}><CreditCard size={18} /><span>Pay</span><strong>{money(total)}</strong></button>
+    </nav>
     {itemCount > 0 && <button type="button" className="px-mobile-cart" onClick={() => document.getElementById("pos-cart-section")?.scrollIntoView({ behavior: "smooth" })}><ShoppingCart size={18} /><span>View cart</span><strong>{itemCount} · {money(total)}</strong></button>}
   </div>;
 }

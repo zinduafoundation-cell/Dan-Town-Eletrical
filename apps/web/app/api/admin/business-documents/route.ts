@@ -39,6 +39,7 @@ export async function GET(request: Request) {
     const group = params.get("group");
     const type = params.get("type");
     const status = params.get("status");
+    const expired = params.get("expired") === "1";
     const yearText = params.get("year");
     const from = params.get("from") ?? "";
     const to = params.get("to") ?? "";
@@ -64,6 +65,10 @@ export async function GET(request: Request) {
     if (validGroup) query = query.eq("document_group", validGroup);
     if (validType) query = query.eq("document_type", validType);
     if (validStatus) query = query.eq("document_status", validStatus);
+    if (expired) {
+      const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi" }).format(new Date());
+      query = query.lt("due_date", today).in("document_status", ["SENT", "APPROVED", "CONFIRMED"]);
+    }
     if (year) query = query.eq("financial_year", year);
     if (from) query = query.gte("issue_date", from);
     if (to) query = query.lte("issue_date", to);

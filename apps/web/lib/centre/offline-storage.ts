@@ -32,6 +32,7 @@ export type OfflinePOSProduct = {
   barcode: string | null;
   description: string | null;
   price: number;
+  minimumPrice: number;
   vatRate: number;
   category: string;
   qty: number;

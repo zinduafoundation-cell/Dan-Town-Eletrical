@@ -18,6 +18,7 @@ import "./styles/navigation-sidebar.css";
 import "./styles/fixes.css";
 import "./styles/event-experience.css";
 import "./styles/mobile-fixes.css";
+import "./styles/design-kit.css";
 
 export const metadata: Metadata = {
 	title: {

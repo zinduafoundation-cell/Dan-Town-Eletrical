@@ -1,5 +1,5 @@
 .responsive-sidebar-shell {
-  --sidebar-expanded-width: 260px;
+  --sidebar-expanded-width: 210px;
   --sidebar-collapsed-width: 76px;
   --sidebar-navy: var(--dant-navy, var(--color-brand-secondary, #071a33));
   --sidebar-navy-light: var(--dant-deep-blue, #0b2a50);

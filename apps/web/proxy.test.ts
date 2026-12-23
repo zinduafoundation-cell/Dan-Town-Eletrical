@@ -30,6 +30,13 @@ describe("Supabase proxy session refresh", () => {
     expect(response.headers.get("location")).toContain("/centre/login");
   });
 
+  it("redirects legacy admin routes to the Centre tab while preserving filters", async () => {
+    const response = await proxy(new NextRequest("https://shop.example/admin/orders?status=pending"));
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe("https://shop.example/centre?status=pending&tab=reports");
+  });
+
   it("passes refreshed auth cookies to both the response and downstream request", async () => {
     let proxyCookies: { setAll: (cookies: Array<{ name: string; value: string; options: { path: string } }>, headers: Record<string, string>) => void } | undefined;
     const getClaims = vi.fn(async () => {
