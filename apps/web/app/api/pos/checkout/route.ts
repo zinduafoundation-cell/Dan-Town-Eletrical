@@ -29,7 +29,7 @@ const checkoutSchema = z.object({
 });
 const offlineHeadersSchema = z.object({
   transactionId: z.string().uuid(),
-  deviceId: z.string().min(1).max(120),
+  deviceId: z.string().trim().min(1).max(120),
   staffId: z.string().uuid(),
 });
 
@@ -61,7 +61,51 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Offline sale owner or transaction identity does not match this request." }, { status: 403 });
     }
     const supabase = createSupabaseServiceClient();
-    if (parsed.data.paymentMode === "CASH" || offlineHeaders?.success) {
+    if (offlineHeaders?.success && (
+      parsed.data.paymentMode !== "CASH"
+      || parsed.data.paymentMethod !== "CASH"
+      || parsed.data.items.some((item) => (item.discount ?? 0) > 0)
+    )) {
+      return NextResponse.json({ error: "Offline sync only accepts unmodified cash sales." }, { status: 400 });
+    }
+    const productIds = [...new Set(parsed.data.items.map((item) => item.productId))];
+    const { data: pricedProducts, error: productError } = await supabase
+      .from("products")
+      .select("id,retail_price,minimum_selling_price")
+      .in("id", productIds);
+    if (productError) throw productError;
+    const productPrices = new Map((pricedProducts ?? []).map((product) => [product.id, {
+      retail: Number(product.retail_price ?? 0),
+      minimum: Number(product.minimum_selling_price ?? 0),
+    }]));
+    const groupedLines = new Map<string, { quantity: number; unitPrice: number; discount: number }>();
+    for (const item of parsed.data.items) {
+      const line = groupedLines.get(item.productId) ?? { quantity: 0, unitPrice: -1, discount: 0 };
+      line.quantity += item.quantity;
+      line.unitPrice = Math.max(line.unitPrice, item.unitPrice ?? -1);
+      line.discount += item.discount ?? 0;
+      groupedLines.set(item.productId, line);
+      const productPrice = productPrices.get(item.productId);
+      if (offlineHeaders?.success && item.unitPrice !== undefined
+        && productPrice && Math.round(item.unitPrice * 100) !== Math.round(productPrice.retail * 100)) {
+        return NextResponse.json({ error: "An offline sale price changed. Review the sale before syncing it." }, { status: 409 });
+      }
+    }
+    if (!offlineHeaders?.success) {
+      for (const [productId, line] of groupedLines) {
+        const minimumPrice = productPrices.get(productId)?.minimum ?? 0;
+        const discountedUnitPrice = line.unitPrice - line.discount / line.quantity;
+        if (
+          line.discount > 0
+          && (line.unitPrice < minimumPrice || discountedUnitPrice < minimumPrice)
+        ) {
+          return NextResponse.json({
+            error: "Discounts cannot reduce the price below the product minimum. Set a lower unit price and request manager approval.",
+          }, { status: 400 });
+        }
+      }
+    }
+    if (parsed.data.paymentMode === "CASH" && !offlineHeaders?.success) {
       const { data: activeSessions, error: sessionError } = await supabase
         .from("pos_sessions")
         .select("id")
@@ -165,6 +209,24 @@ export async function POST(request: Request) {
     const { data: order, error: orderError } = orderResult;
     if (orderError || !order) {
       console.error("POS cash checkout failed:", orderError);
+      if (
+        offlineHeaders?.success
+        && orderError?.message.includes("Exactly one open cash session is required")
+      ) {
+        const { data: activeSessions, error: sessionError } = await supabase
+          .from("pos_sessions")
+          .select("id")
+          .eq("employee_id", staff.userId)
+          .eq("status", "OPEN")
+          .limit(2);
+        if (sessionError) throw sessionError;
+        const hasNoOpenSession = activeSessions?.length === 0;
+        return NextResponse.json({
+          error: hasNoOpenSession
+            ? "Open a cash session to sync this offline sale."
+            : "More than one open cash session exists. Reconcile them before syncing offline sales.",
+        }, { status: hasNoOpenSession ? 503 : 409 });
+      }
       return NextResponse.json({
         error: orderError?.code === "23505"
           ? "This cash sale has already been submitted. Check the order register before accepting payment again."

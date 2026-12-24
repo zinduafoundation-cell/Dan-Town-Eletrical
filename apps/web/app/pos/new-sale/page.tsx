@@ -17,7 +17,28 @@ import { SharedLookup } from "@/components/shared-lookup";
 import { useRouter } from "next/navigation";
 
 type Product = OfflinePOSProduct;
-type CartItem = Product & { cartQty: number; unitPrice: number; discount: number; approvalId: string | null };
+type PriceApprovalStatus = "PENDING" | "APPROVED" | "REJECTED";
+type PriceApprovalView = {
+  id: string;
+  productId: string;
+  productName: string;
+  sku: string;
+  minimumPrice: number;
+  requestedPrice: number;
+  reason: string;
+  status: PriceApprovalStatus;
+  requestedByName: string;
+  requestedByCurrentUser: boolean;
+  createdAt: string;
+};
+type CartItem = Product & {
+  cartQty: number;
+  unitPrice: number;
+  discount: number;
+  approvalId: string | null;
+  approvalRequestId: string | null;
+  approvalStatus: PriceApprovalStatus | null;
+};
 type Customer = { id: string; name: string; phone: string | null; email: string | null };
 
 const posReceiptSchema = z.object({
@@ -98,6 +119,12 @@ export default function NewSalePage() {
   const [processing, setProcessing] = useState(false);
   const [cashSessionId, setCashSessionId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [priceApprovals, setPriceApprovals] = useState<PriceApprovalView[]>([]);
+  const [canApprovePrices, setCanApprovePrices] = useState(false);
+  const [approvalReasons, setApprovalReasons] = useState<Record<string, string>>({});
+  const [approvalBusyId, setApprovalBusyId] = useState<string | null>(null);
+  const [approvalRefreshing, setApprovalRefreshing] = useState(false);
+  const [approvalMessage, setApprovalMessage] = useState<string | null>(null);
   const [held, setHeld] = useState<HeldSale[]>(() => getHeldSales());
   const [picks, setPicks] = useState<string[]>([]);
   const [seenProducts, setSeenProducts] = useState<Map<string, Product>>(() => new Map());
@@ -127,6 +154,65 @@ export default function NewSalePage() {
     const timer = window.setTimeout(() => setHeld(getHeldSales()), 0);
     return () => window.clearTimeout(timer);
   }, []);
+  const refreshPriceApprovals = useCallback(async (showError = false) => {
+    if (!navigator.onLine) return;
+    setApprovalRefreshing(true);
+    try {
+      const response = await fetch("/api/pos/price-approvals", { cache: "no-store" });
+      const result = await response.json() as {
+        success?: boolean;
+        canApprove?: boolean;
+        approvals?: PriceApprovalView[];
+        error?: string;
+      };
+      if (!response.ok || !result.success || !Array.isArray(result.approvals)) {
+        if (response.status === 403) {
+          setCanApprovePrices(false);
+          return;
+        }
+        throw new Error(result.error ?? "Price approvals are unavailable.");
+      }
+      setCanApprovePrices(result.canApprove === true);
+      setPriceApprovals(result.approvals);
+      setCart((current) => {
+        let changed = false;
+        const next = current.map((item) => {
+          const approval = result.approvals?.find((candidate) =>
+            candidate.productId === item.id
+            && Math.round(candidate.requestedPrice * 100) === Math.round(item.unitPrice * 100)
+          );
+          if (!approval) return item;
+          const approvalId = approval.status === "APPROVED" ? approval.id : null;
+          if (
+            item.approvalId === approvalId
+            && item.approvalRequestId === approval.id
+            && item.approvalStatus === approval.status
+          ) return item;
+          changed = true;
+          return {
+            ...item,
+            approvalId,
+            approvalRequestId: approval.id,
+            approvalStatus: approval.status,
+          };
+        });
+        return changed ? next : current;
+      });
+    } catch (error) {
+      if (showError) setApprovalMessage(error instanceof Error ? error.message : "Price approvals are unavailable.");
+    } finally {
+      setApprovalRefreshing(false);
+    }
+  }, []);
+  useEffect(() => {
+    if (!isOnline) return;
+    const initialRefresh = window.setTimeout(() => void refreshPriceApprovals(true), 0);
+    const timer = window.setInterval(() => void refreshPriceApprovals(), 15_000);
+    return () => {
+      window.clearTimeout(initialRefresh);
+      window.clearInterval(timer);
+    };
+  }, [isOnline, refreshPriceApprovals]);
   useEffect(() => {
     checkoutRequestId.current = null;
   }, [cart]);
@@ -172,6 +258,24 @@ export default function NewSalePage() {
   }, 0);
   const total = subtotal + vat;
   const itemCount = cart.reduce((count, item) => count + item.cartQty, 0);
+  const hasUnapprovedPrice = cart.some((item) => item.unitPrice < item.minimumPrice && !item.approvalId);
+  const hasDiscountBelowMinimum = cart.some((item) => item.discount > 0 && (
+    item.unitPrice < item.minimumPrice
+    || item.unitPrice - item.discount / item.cartQty < item.minimumPrice
+  ));
+  const checkoutDisabled = processing
+    || hasUnapprovedPrice
+    || hasDiscountBelowMinimum
+    || (!isOnline && tenderMethod !== "CASH")
+    || (tenderMethod === "CASH"
+      ? (isOnline && !cashSessionId) || Number(cashReceived) < total
+      : tenderMethod === "CREDIT"
+        ? !selectedCustomer || !creditDueDate
+        : tenderMethod === "DEPOSIT"
+          ? !selectedCustomer || !depositAmount || Number(depositAmount) <= 0 || Number(depositAmount) >= total
+          : tenderMethod === "SPLIT"
+            ? !splitFirstAmount || Number(splitFirstAmount) <= 0 || Number(splitFirstAmount) >= total || splitFirst === splitSecond
+            : !paymentReference.trim());
   const cartIds = cart.map((item) => item.id);
   const together = useMemo(() => boughtTogether(cartIds).map((id) => seenProducts.get(id)).filter((p): p is Product => !!p && p.qty > 0), [cartIds, seenProducts]);
   const pickProducts = useMemo(() => picks.map((id) => seenProducts.get(id)).filter((p): p is Product => !!p && p.qty > 0).slice(0, 6), [picks, seenProducts]);
@@ -184,11 +288,79 @@ export default function NewSalePage() {
       if (existing && existing.cartQty + qty > product.qty) setMessage(`Only ${product.qty} of ${product.name} in stock.`);
       return existing
         ? current.map((item) => item.id === product.id ? { ...item, cartQty: Math.min(item.qty, item.cartQty + qty) } : item)
-        : [...current, { ...product, cartQty: Math.min(product.qty, qty), unitPrice: product.price, discount: 0, approvalId: null }];
+        : [...current, {
+          ...product,
+          cartQty: Math.min(product.qty, qty),
+          unitPrice: product.price,
+          discount: 0,
+          approvalId: null,
+          approvalRequestId: null,
+          approvalStatus: null,
+        }];
     });
   }, []);
   const updateQuantity = (id: string, quantity: number) => setCart((current) => quantity < 1 ? current.filter((item) => item.id !== id) : current.map((item) => item.id === id ? { ...item, cartQty: Math.min(item.qty, quantity) } : item));
-  const clearSale = useCallback(() => { checkoutRequestId.current = null; setCart([]); setCustomerName("Walk-in Customer"); setCustomerSearch(""); setSelectedCustomer(null); setCashReceived(""); }, []);
+  const clearSale = useCallback(() => {
+    checkoutRequestId.current = null;
+    setCart([]);
+    setApprovalReasons({});
+    setCustomerName("Walk-in Customer");
+    setCustomerSearch("");
+    setSelectedCustomer(null);
+    setCashReceived("");
+  }, []);
+  const requestPriceApproval = async (item: CartItem) => {
+    const reason = approvalReasons[item.id]?.trim() ?? "";
+    if (reason.length < 3) {
+      setApprovalMessage("Add a reason of at least three characters for the manager.");
+      return;
+    }
+    setApprovalBusyId(item.id);
+    setApprovalMessage(null);
+    try {
+      const response = await fetch("/api/pos/price-approvals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId: item.id, requestedPrice: item.unitPrice, reason }),
+      });
+      const result = await response.json() as { success?: boolean; approvalId?: string; status?: PriceApprovalStatus; warning?: string; error?: string };
+      const approvalId = result.approvalId;
+      if (!response.ok || !result.success || !approvalId) {
+        throw new Error(result.error ?? "Unable to request manager price approval.");
+      }
+      setCart((current) => current.map((line) => line.id === item.id
+        ? { ...line, approvalId: null, approvalRequestId: approvalId, approvalStatus: result.status ?? "PENDING" }
+        : line));
+      if (result.warning) setApprovalMessage(result.warning);
+      else setApprovalMessage("Price approval requested. The manager queue will update shortly.");
+      await refreshPriceApprovals();
+    } catch (error) {
+      setApprovalMessage(error instanceof Error ? error.message : "Unable to request manager price approval.");
+    } finally {
+      setApprovalBusyId(null);
+    }
+  };
+  const decidePriceApproval = async (approvalId: string, decision: "APPROVE" | "REJECT") => {
+    setApprovalBusyId(approvalId);
+    setApprovalMessage(null);
+    try {
+      const response = await fetch("/api/pos/price-approvals", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ approvalId, decision }),
+      });
+      const result = await response.json() as { success?: boolean; warning?: string; error?: string };
+      if (!response.ok || !result.success) {
+        throw new Error(result.error ?? "Unable to save the manager decision.");
+      }
+      setApprovalMessage(result.warning ?? (decision === "APPROVE" ? "Price approved." : "Price request declined."));
+      await refreshPriceApprovals();
+    } catch (error) {
+      setApprovalMessage(error instanceof Error ? error.message : "Unable to save the manager decision.");
+    } finally {
+      setApprovalBusyId(null);
+    }
+  };
 
   // Barcode (exact) -> loaded list, else ask the server. Used by scanners, camera and Enter key.
   const scanBarcode = useCallback(async (raw: string) => {
@@ -262,7 +434,15 @@ export default function NewSalePage() {
       .map((item) => {
         const product = seenProducts.get(item.id) ?? products.find((entry) => entry.id === item.id);
         if (!product || product.qty < 1) return null;
-        return { ...product, cartQty: Math.min(item.quantity, product.qty), unitPrice: item.price, discount: 0, approvalId: null };
+        return {
+          ...product,
+          cartQty: Math.min(item.quantity, product.qty),
+          unitPrice: item.price,
+          discount: 0,
+          approvalId: null,
+          approvalRequestId: null,
+          approvalStatus: null,
+        };
       })
       .filter((item): item is CartItem => item !== null);
     setCart(restored);
@@ -315,6 +495,15 @@ export default function NewSalePage() {
     if (!cart.length) return setMessage("Cart is empty.");
     if (!isOnline && tenderMethod !== "CASH") return setMessage("Only cash sales can be queued while offline.");
     if (isOnline && tenderMethod === "CASH" && !cashSessionId) return setMessage("Open a cash session before accepting cash.");
+    if (cart.some((item) => item.unitPrice < item.minimumPrice && !item.approvalId)) {
+      return setMessage("A manager must approve every price below the product minimum before checkout.");
+    }
+    if (cart.some((item) => item.discount > 0 && (
+      item.unitPrice < item.minimumPrice
+      || item.unitPrice - item.discount / item.cartQty < item.minimumPrice
+    ))) {
+      return setMessage("Discounts cannot reduce the price below the product minimum. Set a lower unit price and request manager approval.");
+    }
     const cashAmount = Number(cashReceived);
     if (tenderMethod === "CASH" && (!Number.isFinite(cashAmount) || cashAmount < total)) {
       return setMessage("Enter the cash amount received; it must cover the current sale total.");
@@ -536,9 +725,13 @@ export default function NewSalePage() {
               min="0"
               step="0.01"
               value={item.unitPrice}
-              onChange={(event) => setCart((current) => current.map((line) => line.id === item.id
-                ? { ...line, unitPrice: Math.max(0, Number(event.target.value) || 0), approvalId: null }
-                : line))}
+              onChange={(event) => {
+                const unitPrice = Math.max(0, Number(event.target.value) || 0);
+                setCart((current) => current.map((line) => line.id === item.id
+                  ? { ...line, unitPrice, approvalId: null, approvalRequestId: null, approvalStatus: null }
+                  : line));
+                setApprovalReasons((current) => ({ ...current, [item.id]: "" }));
+              }}
               aria-label={`Selling price for ${item.name}`}
             />
           </label>
@@ -555,8 +748,82 @@ export default function NewSalePage() {
             />
           </label>
         </div>
+        {item.unitPrice < item.minimumPrice && <div className="px-price-approval" role="group" aria-label={`Price approval for ${item.name}`}>
+          <p aria-live="polite">
+            {item.approvalId
+              ? `Manager approved ${money(item.unitPrice)}.`
+              : item.approvalStatus === "PENDING"
+                ? `Approval pending. Minimum price: ${money(item.minimumPrice)}.`
+                : item.approvalStatus === "REJECTED"
+                  ? `Request declined. Minimum price: ${money(item.minimumPrice)}.`
+                  : `Below minimum price of ${money(item.minimumPrice)}. Manager approval required.`}
+          </p>
+          {!item.approvalId && item.approvalStatus !== "PENDING" && <div className="px-price-approval-request">
+            <label>Reason for lower price
+              <textarea
+                maxLength={500}
+                value={approvalReasons[item.id] ?? ""}
+                onChange={(event) => setApprovalReasons((current) => ({ ...current, [item.id]: event.target.value }))}
+                aria-label={`Reason for lower price on ${item.name}`}
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => void requestPriceApproval(item)}
+              disabled={!isOnline || approvalBusyId === item.id}
+            >
+              {approvalBusyId === item.id ? "Requesting…" : "Request manager approval"}
+            </button>
+          </div>}
+          {item.approvalStatus === "PENDING" && <button
+            type="button"
+            className="px-approval-refresh"
+            onClick={() => void refreshPriceApprovals(true)}
+            disabled={!isOnline || approvalRefreshing}
+          >
+            {approvalRefreshing ? "Checking…" : "Refresh approval status"}
+          </button>}
+        </div>}
         <div className="px-qty"><button type="button" onClick={() => updateQuantity(item.id, item.cartQty - 1)} aria-label="Decrease"><Minus size={14} /></button><input type="number" min={1} max={item.qty} value={item.cartQty} onChange={(event) => updateQuantity(item.id, Number(event.target.value))} aria-label="Quantity" /><button type="button" onClick={() => updateQuantity(item.id, item.cartQty + 1)} aria-label="Increase"><Plus size={14} /></button><button type="button" className="danger" onClick={() => updateQuantity(item.id, 0)} aria-label="Remove"><Trash2 size={14} /></button></div>
       </div>)}</div>
+
+      {canApprovePrices && <section className="px-approval-queue" aria-labelledby="px-approval-title">
+        <div className="px-approval-queue-head">
+          <h3 id="px-approval-title">Manager price approvals</h3>
+          <button type="button" onClick={() => void refreshPriceApprovals(true)} disabled={approvalRefreshing}>
+            {approvalRefreshing ? "Refreshing…" : "Refresh"}
+          </button>
+        </div>
+        {priceApprovals.length === 0
+          ? <p className="px-approval-empty">No pending price requests.</p>
+          : priceApprovals.map((approval) => <article className="px-approval-item" key={approval.id}>
+            <div>
+              <strong>{approval.productName}</strong>
+              <small>{approval.sku} · Requested by {approval.requestedByName}</small>
+              <p>{approval.reason}</p>
+              <span>Requested {money(approval.requestedPrice)} · Minimum {money(approval.minimumPrice)}</span>
+            </div>
+            <div className="px-approval-actions">
+              {approval.requestedByCurrentUser
+                ? <span>You cannot approve your own request.</span>
+                : <>
+                  <button
+                    type="button"
+                    onClick={() => void decidePriceApproval(approval.id, "APPROVE")}
+                    disabled={approvalBusyId === approval.id}
+                  >{approvalBusyId === approval.id ? "Saving…" : "Approve"}</button>
+                  <button
+                    type="button"
+                    className="reject"
+                    onClick={() => void decidePriceApproval(approval.id, "REJECT")}
+                    disabled={approvalBusyId === approval.id}
+                  >Reject</button>
+                </>}
+            </div>
+          </article>)}
+        {approvalMessage && <p className="px-approval-message" role="status">{approvalMessage}</p>}
+      </section>}
+      {!canApprovePrices && approvalMessage && <p className="px-approval-message" role="status">{approvalMessage}</p>}
 
       {together.length > 0 && <div className="px-together"><h3><Sparkles size={13} /> Often bought together</h3><div>{together.map((product) => <button type="button" key={product.id} onClick={() => addToCart(product)}>+ {product.name}<small>{money(product.price)}</small></button>)}</div></div>}
 
@@ -648,7 +915,7 @@ export default function NewSalePage() {
           type="button"
           className="px-pay"
           onClick={completeSale}
-          disabled={processing || (!isOnline && tenderMethod !== "CASH") || (tenderMethod === "CASH" ? (isOnline && !cashSessionId) || Number(cashReceived) < total : tenderMethod === "CREDIT" ? !selectedCustomer || !creditDueDate : tenderMethod === "DEPOSIT" ? !selectedCustomer || !depositAmount || Number(depositAmount) <= 0 || Number(depositAmount) >= total : tenderMethod === "SPLIT" ? !splitFirstAmount || Number(splitFirstAmount) <= 0 || Number(splitFirstAmount) >= total || splitFirst === splitSecond : !paymentReference.trim())}
+          disabled={checkoutDisabled}
         >
           <span>{processing
             ? tenderMethod === "CASH" ? "Recording cash sale…" : "Recording payment…"
@@ -665,7 +932,7 @@ export default function NewSalePage() {
         if (heldMenu) heldMenu.open = true;
       }} disabled={!held.length}><Play size={18} /><span>Recall</span></button>
       <button type="button" onClick={() => void saveQuotation()} disabled={!cart.length || processing}><FileText size={18} /><span>Quotation</span></button>
-      <button type="button" className="px-action-pay" onClick={() => void completeSale()} disabled={!cart.length || processing}><CreditCard size={18} /><span>Pay</span><strong>{money(total)}</strong></button>
+      <button type="button" className="px-action-pay" onClick={() => void completeSale()} disabled={!cart.length || checkoutDisabled}><CreditCard size={18} /><span>Pay</span><strong>{money(total)}</strong></button>
     </nav>
     {itemCount > 0 && <button type="button" className="px-mobile-cart" onClick={() => document.getElementById("pos-cart-section")?.scrollIntoView({ behavior: "smooth" })}><ShoppingCart size={18} /><span>View cart</span><strong>{itemCount} · {money(total)}</strong></button>}
   </div>;

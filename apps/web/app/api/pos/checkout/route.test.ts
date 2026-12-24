@@ -22,10 +22,10 @@ const productId = "33333333-3333-4333-8333-333333333333";
 const orderId = "44444444-4444-4444-8444-444444444444";
 const paymentId = "55555555-5555-4555-8555-555555555555";
 
-function request(body: Record<string, unknown>) {
+function request(body: Record<string, unknown>, headers: Record<string, string> = {}) {
   return new Request("https://shop.example/api/pos/checkout", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
 }
@@ -34,6 +34,7 @@ function makeThenableQuery<T>(result: T) {
   const query = {
     select: vi.fn(() => query),
     eq: vi.fn(() => query),
+    in: vi.fn(() => query),
     order: vi.fn(() => query),
     limit: vi.fn(() => query),
     update: vi.fn(() => query),
@@ -44,7 +45,14 @@ function makeThenableQuery<T>(result: T) {
   return query;
 }
 
-function setupCheckout(order: Record<string, unknown>) {
+function setupCheckout(
+  order: Record<string, unknown>,
+  options: {
+    rpcError?: { code?: string; message: string };
+    activeSessions?: Array<{ id: string }>;
+    minimumPrice?: number;
+  } = {},
+) {
   const customers = makeThenableQuery({
     data: { id: customerId, name: "A Customer", phone: "0700000000" },
     error: null,
@@ -54,8 +62,17 @@ function setupCheckout(order: Record<string, unknown>) {
     error: null,
   });
   const payments = makeThenableQuery({ data: { id: paymentId }, error: null });
+  const sessions = makeThenableQuery({ data: options.activeSessions ?? [], error: null });
+  const products = makeThenableQuery({
+    data: [{ id: productId, retail_price: 50, minimum_selling_price: options.minimumPrice ?? 0 }],
+    error: null,
+  });
   const rpc = vi.fn(async (name: string) => {
-    if (name === "complete_pos_sale_custom") return { data: order, error: null };
+    if (name === "complete_pos_sale_custom" || name === "complete_pos_offline_cash_sale") {
+      return options.rpcError
+        ? { data: null, error: options.rpcError }
+        : { data: order, error: null };
+    }
     if (name === "issue_verified_payment_receipt") {
       return { data: { document_number: "RCPT-1" }, error: null };
     }
@@ -66,13 +83,15 @@ function setupCheckout(order: Record<string, unknown>) {
       if (table === "customers") return customers;
       if (table === "order_items") return items;
       if (table === "payments") return payments;
+      if (table === "pos_sessions") return sessions;
+      if (table === "products") return products;
       throw new Error(`Unexpected table: ${table}`);
     }),
     rpc,
   };
 
   mocks.createSupabaseServiceClient.mockReturnValue(service);
-  return { customers, items, payments, rpc, service };
+  return { customers, items, payments, sessions, rpc, service };
 }
 
 const basePayload = {
@@ -176,5 +195,80 @@ describe("POS checkout API", () => {
       error: "Deposit sales require a named customer.",
     });
     expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("rejects discounts that lower the effective POS unit price below minimum", async () => {
+    const { rpc } = setupCheckout({}, { minimumPrice: 45 });
+
+    const response = await POST(request({
+      ...basePayload,
+      items: [{ productId, quantity: 2, unitPrice: 50, discount: 12 }],
+    }));
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: "Discounts cannot reduce the price below the product minimum. Set a lower unit price and request manager approval.",
+    });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("lets offline retries reach the idempotent RPC before requiring an open session", async () => {
+    const order = {
+      id: orderId,
+      total: 100,
+      subtotal: 100,
+      discount: 0,
+      vat: 0,
+      delivery_fee: 0,
+      balance_amount: 0,
+      created_at: "2026-12-24T00:00:00Z",
+    };
+    const { rpc, service, sessions } = setupCheckout(order);
+    const transactionId = "77777777-7777-4777-8777-777777777777";
+
+    const response = await POST(request({
+      ...basePayload,
+      requestId: transactionId,
+      paymentMode: "CASH",
+      paymentMethod: "CASH",
+      cashReceived: 100,
+    }, {
+      "X-Offline-Transaction-Id": transactionId,
+      "X-Offline-Device-Id": "register-1",
+      "X-Offline-Staff-Id": "66666666-6666-4666-8666-666666666666",
+    }));
+
+    expect(response.status).toBe(200);
+    expect(rpc).toHaveBeenCalledWith("complete_pos_offline_cash_sale", expect.objectContaining({
+      sale_offline_transaction_id: transactionId,
+    }));
+    expect(service.from).not.toHaveBeenCalledWith("pos_sessions");
+    expect(sessions.select).not.toHaveBeenCalled();
+  });
+
+  it("keeps offline sales retryable when no cash session is open", async () => {
+    const transactionId = "88888888-8888-4888-8888-888888888888";
+    const { service } = setupCheckout({}, {
+      rpcError: { message: "Exactly one open cash session is required before recording a cash sale" },
+      activeSessions: [],
+    });
+
+    const response = await POST(request({
+      ...basePayload,
+      requestId: transactionId,
+      paymentMode: "CASH",
+      paymentMethod: "CASH",
+      cashReceived: 100,
+    }, {
+      "X-Offline-Transaction-Id": transactionId,
+      "X-Offline-Device-Id": "register-1",
+      "X-Offline-Staff-Id": "66666666-6666-4666-8666-666666666666",
+    }));
+
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({
+      error: "Open a cash session to sync this offline sale.",
+    });
+    expect(service.from).toHaveBeenCalledWith("pos_sessions");
   });
 });

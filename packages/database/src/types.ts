@@ -31,6 +31,7 @@ export type Database = {
       pos_transaction_items: { Row: PosTransactionItem; Insert: PosTransactionItemInsert; Update: Partial<PosTransactionItemInsert>; Relationships: [] };
       cash_movements: { Row: CashMovement; Insert: CashMovementInsert; Update: Partial<CashMovementInsert>; Relationships: [] };
       pos_sync_records: { Row: PosSyncRecord; Insert: PosSyncRecordInsert; Update: Partial<PosSyncRecordInsert>; Relationships: [] };
+      pos_price_change_approvals: { Row: PosPriceChangeApproval; Insert: PosPriceChangeApprovalInsert; Update: Partial<PosPriceChangeApprovalInsert>; Relationships: [] };
       ai_knowledge_entries: { Row: AiKnowledgeEntry; Insert: AiKnowledgeEntryInsert; Update: Partial<AiKnowledgeEntryInsert>; Relationships: [] };
       ai_support_escalations: { Row: AiSupportEscalation; Insert: AiSupportEscalationInsert; Update: Partial<AiSupportEscalationInsert>; Relationships: [] };
       quotations: { Row: Quotation; Insert: QuotationInsert; Update: Partial<QuotationInsert>; Relationships: [] };
@@ -491,6 +492,9 @@ export type CashMovementInsert = Omit<CashMovement, "id" | "created_at"> & { id?
 export type PosSyncStatus = "PENDING" | "SYNCING" | "SYNCED" | "FAILED" | "CONFLICT";
 export type PosSyncRecord = { transaction_id: string; device_id: string; staff_user_id: string | null; status: PosSyncStatus; payload: Json; order_id: string | null; retry_count: number; error_message: string | null; created_at: string; synced_at: string | null };
 export type PosSyncRecordInsert = Omit<PosSyncRecord, "created_at" | "synced_at"> & { created_at?: string; synced_at?: string | null };
+export type PosPriceChangeApprovalStatus = "PENDING" | "APPROVED" | "REJECTED";
+export type PosPriceChangeApproval = { id: string; product_id: string; requested_price: number; reason: string; status: PosPriceChangeApprovalStatus; requested_by: string; approved_by: string | null; reviewed_by: string | null; created_at: string; approved_at: string | null; reviewed_at: string | null };
+export type PosPriceChangeApprovalInsert = Omit<PosPriceChangeApproval, "id" | "created_at" | "approved_at" | "reviewed_at"> & { id?: string; created_at?: string; approved_at?: string | null; reviewed_at?: string | null };
 export type AiKnowledgeStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED";
 export type AiKnowledgeEntry = { id: string; title: string; content: string; category: string; status: AiKnowledgeStatus; created_by: string | null; updated_by: string | null; created_at: string; updated_at: string };
 export type AiKnowledgeEntryInsert = Omit<AiKnowledgeEntry, "id" | "created_at" | "updated_at"> & { id?: string; created_at?: string; updated_at?: string };
