@@ -107,12 +107,23 @@ export default async function HomePage() {
               />
             </div>
           </section>
-        ) : null}
+        ) : (
+          <section className="dantown-home-hero dantown-home-hero--fallback">
+            <div className="dantown-home-hero-copy">
+              <h1>Electrical and solar supplies for your next project</h1>
+              <p>Find cables, lighting, solar power, tools, and more for home and business projects.</p>
+              <div className="dantown-home-hero-actions">
+                <Link href="/shop" className="button button-primary">
+                  Browse catalogue <ArrowRight size={15} />
+                </Link>
+              </div>
+            </div>
+          </section>
+        )}
 
         <section className="dantown-section">
           <div className="dantown-section-heading">
             <div>
-              <p className="eyebrow">Browse by need</p>
               <h2>Shop by category</h2>
             </div>
             <Link className="text-link" href="/categories">See all <ArrowRight size={15} /></Link>
@@ -141,7 +152,6 @@ export default async function HomePage() {
         <section className="dantown-section product-section">
           <div className="dantown-section-heading">
             <div>
-              <p className="eyebrow">Fresh arrivals</p>
               <h2>New in the catalogue</h2>
             </div>
             <Link className="text-link" href="/shop">Shop everything <ArrowRight size={15} /></Link>
@@ -155,7 +165,6 @@ export default async function HomePage() {
           <section className="dantown-section product-section">
             <div className="dantown-section-heading">
               <div>
-                <p className="eyebrow">Limited time</p>
                 <h2>Flash sale</h2>
               </div>
               <Link className="text-link" href="/deals">View deals <ArrowRight size={15} /></Link>
@@ -169,7 +178,6 @@ export default async function HomePage() {
         <section className="dantown-section product-section">
           <div className="dantown-section-heading">
             <div>
-              <p className="eyebrow">Top performers</p>
               <h2>Best sellers</h2>
             </div>
             <Link className="text-link" href="/shop">Explore more <ArrowRight size={15} /></Link>
@@ -179,23 +187,23 @@ export default async function HomePage() {
           </div>
         </section>
 
-        <section className="dantown-section product-section">
-          <div className="dantown-section-heading">
-            <div>
-              <p className="eyebrow">Renewable energy</p>
-              <h2>Solar deals</h2>
+        {solarProducts.length > 0 ? (
+          <section className="dantown-section product-section">
+            <div className="dantown-section-heading">
+              <div>
+                <h2>Solar deals</h2>
+              </div>
+              <Link className="text-link" href={solarCategory ? `/categories/${solarCategory.slug}` : "/solar"}>See all solar <ArrowRight size={15} /></Link>
             </div>
-            <Link className="text-link" href={solarCategory ? `/categories/${solarCategory.slug}` : "/solar"}>See all solar <ArrowRight size={15} /></Link>
-          </div>
-          <div className="product-grid">
-            {solarProducts.map((product) => <ProductCard product={product} key={product.id} currentTimestamp={currentTimestamp} />)}
-          </div>
-        </section>
+            <div className="product-grid">
+              {solarProducts.map((product) => <ProductCard product={product} key={product.id} currentTimestamp={currentTimestamp} />)}
+            </div>
+          </section>
+        ) : null}
 
         <section className="dantown-section product-section">
           <div className="dantown-section-heading">
             <div>
-              <p className="eyebrow">Household and site essentials</p>
               <h2>Electrical essentials</h2>
             </div>
             <Link className="text-link" href="/electrical">Browse electrical <ArrowRight size={15} /></Link>
@@ -208,7 +216,6 @@ export default async function HomePage() {
         <section className="dantown-section dantown-services-section">
           <div className="dantown-section-heading">
             <div>
-              <p className="eyebrow">Installation support</p>
               <h2>Services & projects</h2>
             </div>
             <Link className="text-link" href="/services">Book a service <ArrowRight size={15} /></Link>
@@ -228,7 +235,6 @@ export default async function HomePage() {
         <section className="dantown-section dantown-trust-section">
           <div className="dantown-section-heading">
             <div>
-              <p className="eyebrow">Why customers return</p>
               <h2>Trusted delivery, support & service</h2>
             </div>
           </div>

@@ -38,6 +38,15 @@ for (const viewport of viewports) {
       if (!response) throw new Error(`${route} did not return a page response.`);
       expect(response.status(), `${route} should not return a server error`).toBeLessThan(500);
       await expect(page.locator("body")).not.toBeEmpty();
+      if (route === "/") {
+        await expect(page.locator(".dantown-marketplace-home h1")).toHaveCount(1);
+        const solarSection = page
+          .locator(".dantown-marketplace-home > .dantown-section")
+          .filter({ has: page.getByRole("heading", { name: "Solar deals", exact: true }) });
+        if (await solarSection.count()) {
+          expect(await solarSection.locator(".product-grid article").count()).toBeGreaterThan(0);
+        }
+      }
       if (route === "/centre") {
         await page.waitForURL((url) => url.pathname === "/403", { timeout: 5000 });
       } else {
