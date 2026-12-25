@@ -235,11 +235,6 @@ export default function NewSalePage() {
     return () => window.clearTimeout(timer);
   }, [search, remember]);
 
-  useEffect(() => {
-    const listener = (event: Event) => window.setTimeout(() => setSearch((event as CustomEvent<string>).detail), 0);
-    window.addEventListener("dantown-pos-search", listener);
-    return () => window.removeEventListener("dantown-pos-search", listener);
-  }, []);
   const categories = useMemo(() => ["All", ...Array.from(new Set(products.map((product) => product.category))).sort()], [products]);
   const visible = useMemo(() => products.filter((product) =>
     matchesPOSProduct(product, search)
@@ -669,16 +664,33 @@ export default function NewSalePage() {
     <button type="button" className={`px-tile ${compact ? "compact" : ""} ${product.qty === 0 ? "out" : ""}`} onClick={() => addToCart(product)} disabled={!product.qty}>
       {!compact && <span className="px-tile-img">{product.imageUrl ? <img src={product.imageUrl} alt="" loading="lazy" /> : <b>{product.name.charAt(0)}</b>}</span>}
       <span className="px-tile-name">{product.name}</span>
-      <span className="px-tile-meta">{product.sku}</span>
+      <span className="px-tile-meta">{[product.category, product.sku].filter(Boolean).join(" · ")}</span>
       <span className="px-tile-foot"><strong>{money(product.price)}</strong><em className={product.qty === 0 ? "out" : product.qty <= 5 ? "low" : ""}>{product.qty === 0 ? "Out" : product.qty <= 5 ? `Only ${product.qty} left` : `${product.qty} in stock`}</em></span>
     </button>
   );
 
-  return <div className="px-register">
+  return <div className="px-pos-page">
+    <header className="px-page-heading">
+      <div>
+        <p className="px-page-eyebrow">DANTOWN ELECTRICAL / OPERATIONS</p>
+        <h1>Smart checkout</h1>
+        <p>Search the live catalogue, build a sale, and complete it through the current POS workflow.</p>
+      </div>
+      <span className={`px-register-status${isOnline ? " is-online" : " is-offline"}`}>
+        <span aria-hidden="true" />
+        {isOnline ? "Register online" : "Offline cash sales"}
+      </span>
+    </header>
+
+    <div className="px-register">
     {message && <div className="px-toast" role="status"><AlertCircle size={18} /><span>{message}</span><button type="button" onClick={() => setMessage(null)} aria-label="Dismiss">×</button></div>}
     {!isOnline && <div className="px-toast" role="status"><AlertCircle size={18} /><span>Offline mode: saved catalogue browsing and cash-sale queueing are available.</span></div>}
 
     <section className="px-catalog">
+      <div className="px-panel-heading">
+        <div><span>PRODUCT CATALOGUE</span><h2>Find products</h2></div>
+        <p>Live prices and available stock</p>
+      </div>
       <div className="px-search">
         <Search size={18} />
         <input ref={searchRef} value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void submitSearch(); }} placeholder="Search, scan a barcode, or type “5 2.5mm cable”" aria-label="Search products" />
@@ -707,7 +719,7 @@ export default function NewSalePage() {
     </section>
 
     <aside className="px-cart" id="pos-cart-section">
-      <div className="px-cart-head"><h2></h2><div>
+      <div className="px-cart-head"><div><h2>Current sale</h2><span className="px-cart-count">{itemCount} item{itemCount === 1 ? "" : "s"}</span></div><div>
         {held.length > 0 && <details className="px-held"><summary><Play size={14} /> Held ({held.length})</summary><div className="px-held-list">{held.map((sale) => <div className="px-held-item" key={sale.id}><button type="button" className="px-held-recall" onClick={() => recallSale(sale)}><span>{sale.customerName} · {sale.cart.length} item{sale.cart.length === 1 ? "" : "s"}</span><small>{new Date(sale.updatedAt).toLocaleTimeString("en-KE", { hour: "2-digit", minute: "2-digit" })}</small></button><button type="button" className="px-held-remove" aria-label={`Remove held sale for ${sale.customerName}`} onClick={() => setHeld(removeHeldSale(sale.id))}><Trash2 size={14} /></button></div>)}</div></details>}
         {cart.length > 0 && <><button type="button" className="px-ghost" onClick={holdSale}><Pause size={14} /> Hold</button><button type="button" className="px-ghost" onClick={clearSale}>Clear</button></>}
       </div></div>
@@ -935,5 +947,6 @@ export default function NewSalePage() {
       <button type="button" className="px-action-pay" onClick={() => void completeSale()} disabled={!cart.length || checkoutDisabled}><CreditCard size={18} /><span>Pay</span><strong>{money(total)}</strong></button>
     </nav>
     {itemCount > 0 && <button type="button" className="px-mobile-cart" onClick={() => document.getElementById("pos-cart-section")?.scrollIntoView({ behavior: "smooth" })}><ShoppingCart size={18} /><span>View cart</span><strong>{itemCount} · {money(total)}</strong></button>}
+    </div>
   </div>;
 }

@@ -1,7 +1,8 @@
 "use client";
 
 import { ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Menu, Wifi, WifiOff, Zap } from "lucide-react";
+import Link from "next/link";
+import { Menu, Plus, Wifi, WifiOff, Zap } from "lucide-react";
 import type { Permission } from "@dantown/shared";
 import { ResponsiveSidebar, type SidebarSection } from "@/components/navigation/responsive-sidebar";
 import { getOfflineQueueSummary } from "@/lib/pos/offline-queue";
@@ -159,18 +160,17 @@ export function POSShell({
         {/* POS Topbar */}
         <header className="pos-topbar">
           <div className="pos-topbar-left">
-            <div className="pos-topbar-title">DANTOWN POS</div>
-            <input
-              type="text"
-              placeholder="Search products, SKU or barcode..."
-              className="pos-search-input"
-              aria-label="Search POS products"
-              autoComplete="off"
-              onChange={(event) => window.dispatchEvent(new CustomEvent("dantown-pos-search", { detail: event.target.value }))}
-            />
+            <div>
+              <div className="pos-topbar-title">DANTOWN POS</div>
+              <span className="pos-topbar-caption">Retail operations</span>
+            </div>
           </div>
 
           <div className="pos-topbar-right">
+            <Link className="pos-topbar-new-sale" href="/pos/new-sale">
+              <Plus size={16} aria-hidden="true" />
+              <span>New sale</span>
+            </Link>
             {/* Network Status */}
             <div className={`pos-status-indicator ${isOnline ? "online" : "offline"}`}>
               {isOnline ? (
