@@ -242,6 +242,25 @@ export function BusinessDocumentsWorkspace({
     setCatalogueResults([]);
   }
 
+  function startDocumentType(type: BusinessDocumentType) {
+    if (sourceOnlyDocumentTypes.has(type)) {
+      setMessage("Receipts must come from a confirmed, successful payment in Orders. No sample or unverified receipt can be created.");
+      document.getElementById("business-document-create")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    setDocumentType(type);
+    setRelatedReference("");
+    setRelatedDocumentId("");
+    setSourceResults([]);
+    setCustomerName("");
+    setCustomerContact("");
+    setTaxPin("");
+    setLines([{ productId: null, name: "", sku: "", quantity: 1, unitPrice: 0 }]);
+    setCounterpartyType(type === "PURCHASE_ORDER" ? "SUPPLIER" : getBusinessDocumentType(type)?.requiresCounterparty ? "CUSTOMER" : "INTERNAL");
+    setMessage(`Ready to create a ${getBusinessDocumentType(type)?.label ?? "business document"} draft.`);
+    document.getElementById("business-document-create")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   useEffect(() => {
     if (!isEditing || !editingDocumentId || editingVersionRef.current === null) return;
     const timer = window.setTimeout(async () => {
@@ -637,6 +656,33 @@ export function BusinessDocumentsWorkspace({
           <Link className="button button-secondary" href="/admin/settings/documents">Business identity & print settings</Link>
         </div>
       </div>
+      <section className="document-centre-hero no-print" aria-label="Document operations hub">
+        <div>
+          <span>YOUR DOCUMENT OPERATIONS HUB</span>
+          <h2>Professional documents. One workspace.</h2>
+          <p>Prepare real quotations, invoices, receipts, purchase orders and delivery documents from connected Dantown records.</p>
+        </div>
+        <strong aria-hidden="true">D</strong>
+      </section>
+      <section className="document-type-grid no-print" aria-label="Create a document">
+        <h3>Create a document</h3>
+        <div>
+          {[
+            { type: "QUOTATION", label: "Quotation", copy: "Prepare a customer quotation" },
+            { type: "INVOICE", label: "Invoice", copy: "Issue a customer invoice" },
+            { type: "RECEIPT", label: "Receipt", copy: "Open verified payment receipts" },
+            { type: "DELIVERY_NOTE", label: "Delivery Note", copy: "Prepare goods delivery details" },
+            { type: "PURCHASE_ORDER", label: "Purchase Order", copy: "Prepare a supplier order" },
+            { type: "SALES_ORDER", label: "Sales Order", copy: "Record or link a sales order" },
+          ].map((item) => (
+            <button type="button" className="document-type-card" key={item.type} onClick={() => startDocumentType(item.type as BusinessDocumentType)}>
+              <span>{item.label.slice(0, 1)}</span>
+              <strong>{item.label}</strong>
+              <small>{item.copy}</small>
+            </button>
+          ))}
+        </div>
+      </section>
       <section className="business-document-statistics no-print" aria-label="Business document totals">
         <article><span>All records</span><strong>{statistics.total.toLocaleString()}</strong></article>
         <article><span>Drafts</span><strong>{statistics.drafts.toLocaleString()}</strong></article>

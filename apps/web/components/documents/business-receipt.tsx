@@ -65,41 +65,57 @@ export function BusinessReceipt({
   return (
     <article className={`business-receipt business-receipt--${documentClass}`} data-document-type={variant} data-paper-size={settings.paperSize} style={{ "--document-accent": settings.accentColor } as CSSProperties}>
       <header className="business-receipt-header">
-        {settings.logoUrl && <Image src={settings.logoUrl} alt="" width={72} height={72} unoptimized />}
-        <div className="business-receipt-identity">
-          <h2>{settings.businessName}</h2>
-          {settings.branchName && <p>{settings.branchName}</p>}
-          <p>{settings.address}</p>
-          {settings.country !== "Kenya" && <p>{settings.country}</p>}
-          {settings.phone && <p>{settings.phone}</p>}
-          {settings.email && <p>{settings.email}</p>}
-          {settings.registrationNumber && <p>Registration No: {settings.registrationNumber}</p>}
-          {settings.kraPin && <p>KRA PIN: {settings.kraPin}</p>}
-          {taxPin && <p>Customer / supplier PIN: {taxPin}</p>}
+        <div className="business-receipt-brand">
+          {settings.logoUrl
+            ? <Image src={settings.logoUrl} alt="" width={72} height={72} unoptimized />
+            : <span className="business-receipt-brand-mark">{settings.businessName.trim().slice(0, 1).toUpperCase()}</span>}
+          <div className="business-receipt-identity">
+            <h2>{settings.businessName}</h2>
+            {settings.branchName && <p>{settings.branchName}</p>}
+            <p>{settings.address}{settings.country !== "Kenya" ? `, ${settings.country}` : ""}</p>
+            {settings.phone && <p>{settings.phone}</p>}
+            {settings.email && <p>{settings.email}</p>}
+            {settings.registrationNumber && <p>Reg. No: {settings.registrationNumber}</p>}
+            {settings.kraPin && <p>KRA PIN: {settings.kraPin}</p>}
+          </div>
+        </div>
+        <div className="business-receipt-document-heading">
+          {verifiedReceipt && <strong className="business-receipt-verified">Payment received · verified</strong>}
+          {documentStatus === "REVERSED" && <strong className="business-receipt-reversed">Reversed · not a live financial document</strong>}
+          <span>Business document</span>
+          <h1>{title}</h1>
         </div>
       </header>
-      <div className="business-receipt-title">
-        {verifiedReceipt && <strong className="business-receipt-verified">Payment received · verified</strong>}
-        {documentStatus === "REVERSED" && <strong className="business-receipt-reversed">Reversed · not a live financial document</strong>}
-        <strong>{title}</strong>
-        <span>{reference}</span>
-        <span>{date}</span>
-        {relatedReference && <span>Related reference: {relatedReference}</span>}
-      </div>
-      {settings.showCustomer && (customer || customerContact) && <p className="business-receipt-customer">Customer: <strong>{customer}</strong>{customerContact && <><br />Contact: {customerContact}</>}</p>}
-      {(dueDate || paymentTerms) && <div className="business-receipt-document-terms">
-        {dueDate && <p><span>Due date</span><strong>{dueDate}</strong></p>}
-        {paymentTerms && <p><span>Payment terms</span><strong>{paymentTerms}</strong></p>}
-      </div>}
+
+      <section className="business-receipt-parties" aria-label="Document parties and details">
+        {settings.showCustomer && (customer || customerContact || taxPin) ? <div className="business-receipt-party">
+          <span>Bill to</span>
+          <strong>{customer || "Customer / supplier"}</strong>
+          {customerContact && <p>{customerContact}</p>}
+          {taxPin && <p>PIN: {taxPin}</p>}
+        </div> : <div className="business-receipt-party">
+          <span>Prepared for</span>
+          <strong>{settings.businessName}</strong>
+        </div>}
+        <dl className="business-receipt-meta">
+          <div><dt>Document no.</dt><dd>{reference}</dd></div>
+          <div><dt>Date</dt><dd>{date}</dd></div>
+          {dueDate && <div><dt>Due date</dt><dd>{dueDate}</dd></div>}
+          {relatedReference && <div><dt>Related reference</dt><dd>{relatedReference}</dd></div>}
+          {documentStatus && <div><dt>Status</dt><dd>{documentStatus.replaceAll("_", " ")}</dd></div>}
+          {paymentTerms && <div><dt>Payment terms</dt><dd>{paymentTerms}</dd></div>}
+        </dl>
+      </section>
+
       <div className="business-receipt-lines">
         <table>
-          <thead><tr><th>Description</th><th>Qty</th><th>Unit</th><th>Amount</th></tr></thead>
+          <thead><tr><th>Description</th><th className="business-receipt-qty">Qty</th><th className="business-receipt-unit">Unit</th><th className="business-receipt-amount">Amount</th></tr></thead>
           <tbody>{lines.map((line, index) => (
             <tr key={`${line.name}-${index}`}>
               <td>{line.name}{settings.showItemSkus && line.sku && <small>SKU {line.sku}</small>}</td>
-              <td>{line.quantity}</td>
-              <td>{currency(line.quantity ? line.total / line.quantity : line.total)}</td>
-              <td>{currency(line.total)}</td>
+              <td className="business-receipt-qty">{line.quantity}</td>
+              <td className="business-receipt-unit">{currency(line.quantity ? line.total / line.quantity : line.total)}</td>
+              <td className="business-receipt-amount">{currency(line.total)}</td>
             </tr>
           ))}</tbody>
         </table>

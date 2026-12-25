@@ -43,7 +43,7 @@ export function BusinessDocumentSettingsEditor({
       if (!response.ok) throw new Error(result.error ?? "Unable to save document settings.");
       setSavedSettings(settings);
       if (result.updatedAt) setUpdatedAt(result.updatedAt);
-      setMessage("Invoice and receipt template saved.");
+      setMessage("Business document template saved.");
     } catch (error) {
       console.error("Unable to save the invoice and receipt template.", error);
       setMessage(error instanceof Error ? error.message : "Unable to save document settings.");
@@ -126,7 +126,12 @@ export function BusinessDocumentSettingsEditor({
           </div>
         </div>
       </form>
-      <div className="business-document-preview"><p className="eyebrow">Document desk</p><h2>Live business records only</h2><p>Saved invoices, delivery notes, and other business records are created and printed in Business Documents. This settings page only controls the shared business identity and print layout.</p></div>
+      <div className="business-document-preview">
+        <p className="eyebrow">Document desk</p>
+        <h2>One professional format</h2>
+        <p>Quotations, invoices, receipts, delivery notes, purchase orders, credit and debit notes, vouchers, reports, and compliance records share this business identity, paper size, accent color, footer, and print layout.</p>
+        <p>Create, approve, search, attach files, and print the individual records in <strong>Admin → Business documents</strong>.</p>
+      </div>
     </div>
   );
 }
