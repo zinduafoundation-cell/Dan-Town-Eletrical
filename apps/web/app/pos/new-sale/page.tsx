@@ -59,10 +59,15 @@ const posReceiptSchema = z.object({
     total: z.number(),
   })).min(1),
 });
+const receiptEmailResponseSchema = z.object({
+  status: z.enum(["sent", "skipped", "failed"]),
+  reason: z.string().optional(),
+});
 const cashCheckoutResponseSchema = z.object({
   success: z.literal(true),
   change: z.number().finite(),
   receipt: posReceiptSchema,
+  receiptEmail: receiptEmailResponseSchema.optional(),
 });
 const manualCheckoutResponseSchema = z.object({
   success: z.literal(true),
@@ -70,7 +75,17 @@ const manualCheckoutResponseSchema = z.object({
   balance: z.number().optional(),
   dueDate: z.string().nullable().optional(),
   receipt: posReceiptSchema.optional(),
+  receiptEmail: receiptEmailResponseSchema.optional(),
 });
+
+function receiptEmailNotice(result: z.infer<typeof receiptEmailResponseSchema> | undefined) {
+  if (!result || result.status === "sent") return result?.status === "sent" ? " Receipt emailed." : "";
+  if (result.status === "failed") return " Sale completed, but the receipt email could not be sent.";
+  if (result.reason === "email_provider_not_configured") return " Receipt email is not configured.";
+  if (result.reason === "customer_email_unavailable") return " No customer email is saved; the receipt was not emailed.";
+  if (result.reason === "transactional_email_disabled") return " Customer email preferences disable transactional receipts.";
+  return "";
+}
 
 async function fetchProducts(search: string, limit = 100): Promise<Product[]> {
   const getCachedProducts = async () => {
@@ -575,10 +590,10 @@ export default function NewSalePage() {
           throw new Error(error);
         }
         const { receipt, change } = parsedResult.data;
-        showPOSReceiptEffect({ ...receipt, currency: APP_CURRENCY });
+        showPOSReceiptEffect({ ...receipt, currency: APP_CURRENCY, autoPrint: true });
         window.dispatchEvent(new Event("dantown-pos-cash-session-refresh"));
         clearSale();
-        setMessage(`Cash sale recorded. Change due: ${money(change)}.`);
+        setMessage(`Cash sale recorded. Change due: ${money(change)}.${receiptEmailNotice(parsedResult.data.receiptEmail)}`);
         return;
       }
       if (tenderMethod === "CREDIT" && (!selectedCustomer || !selectedCustomer.phone || !creditDueDate)) {
@@ -637,18 +652,19 @@ export default function NewSalePage() {
         throw new Error(error);
       }
       if (parsedResult.data.receipt) {
-        showPOSReceiptEffect({ ...parsedResult.data.receipt, currency: APP_CURRENCY });
+        showPOSReceiptEffect({ ...parsedResult.data.receipt, currency: APP_CURRENCY, autoPrint: true });
       }
       clearSale();
       setPaymentReference("");
       setDepositAmount("");
       setCreditDueDate("");
       setSplitFirstAmount("");
-      setMessage(tenderMethod === "CREDIT"
+      const checkoutMessage = tenderMethod === "CREDIT"
         ? `Credit sale recorded. Balance: ${money(parsedResult.data.balance ?? total)}${parsedResult.data.dueDate ? ` · Due ${parsedResult.data.dueDate}` : ""}.`
         : tenderMethod === "DEPOSIT"
           ? `Deposit recorded. Balance remaining: ${money(parsedResult.data.receipt?.balanceDue ?? Math.max(0, total - Number(depositAmount)))}.`
-          : "Manual payment recorded. Settlement was not confirmed automatically.");
+          : "Manual payment recorded. Settlement was not confirmed automatically.";
+      setMessage(`${checkoutMessage}${receiptEmailNotice(parsedResult.data.receiptEmail)}`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : `Unable to complete ${tenderMethod.toLowerCase()} checkout.`);
     } finally { setProcessing(false); }

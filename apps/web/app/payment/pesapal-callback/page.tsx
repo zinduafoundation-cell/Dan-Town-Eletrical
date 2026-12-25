@@ -12,6 +12,7 @@ const verifyResponseSchema = z.object({
   success: z.literal(true),
   orderId: z.string(),
   orderNumber: z.string(),
+  receiptNumber: z.string(),
   salesChannel: z.enum(["ONLINE", "POS"]),
   receipt: z.object({
     subtotal: z.number(),
@@ -77,7 +78,7 @@ export default function PesapalCallbackPage() {
           window.sessionStorage.removeItem(`dantown-payment-token:${orderId}`);
           if (verified.salesChannel === "POS") {
             showPOSReceiptEffect({
-              receiptNumber: verified.orderNumber,
+              receiptNumber: verified.receiptNumber,
               currency: APP_CURRENCY,
               items: verified.receipt.items,
               subtotal: verified.receipt.subtotal,
@@ -87,6 +88,7 @@ export default function PesapalCallbackPage() {
               total: verified.receipt.total,
               paymentMethod: verified.receipt.paymentMethod,
               date: verified.receipt.date,
+              autoPrint: true,
             });
             router.replace("/pos/new-sale");
           } else {

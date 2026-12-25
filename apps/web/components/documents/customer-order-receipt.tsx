@@ -86,7 +86,8 @@ export function CustomerOrderReceipt({
               delivery: confirmedReceipt.delivery,
               total: confirmedReceipt.total,
               paymentMethod: confirmedReceipt.paymentMethod,
-              date: confirmedReceipt.date
+              date: confirmedReceipt.date,
+              autoPrint: true
             });
             const currentUrl = new URL(window.location.href);
             currentUrl.searchParams.delete("paymentVerified");

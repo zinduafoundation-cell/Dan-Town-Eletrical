@@ -1,5 +1,6 @@
 import type { Database } from "@dantown/database";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { sendVerifiedReceiptEmail } from "@/lib/receipt-delivery";
 import { getPesapalTransactionStatus, PesapalApiError } from "./pesapal";
 import { pesapalPaymentMethod } from "./pesapal-utils";
 
@@ -142,7 +143,7 @@ export async function verifyPesapalPayment(input: {
       .eq("order_id", order.id),
     supabase
       .from("payments")
-      .select("method,status")
+      .select("id,method,status")
       .eq("order_id", order.id)
       .eq("status", "SUCCESS")
       .order("created_at", { ascending: false })
@@ -154,12 +155,27 @@ export async function verifyPesapalPayment(input: {
   if (!paymentResult.data || !itemsResult.data) {
     throw new PesapalVerificationError("The verified receipt is not yet available.", 409);
   }
+  const { data: receiptDocument, error: receiptError } = await supabase.rpc("issue_verified_payment_receipt", {
+    target_payment_id: paymentResult.data.id,
+    actor_user_id: null,
+  });
+  if (receiptError || !receiptDocument) {
+    console.error("Pesapal verified receipt could not be issued:", receiptError);
+    throw new PesapalVerificationError("The verified payment receipt could not be issued.", 409);
+  }
+  const receiptEmail = await sendVerifiedReceiptEmail({
+    orderId: order.id,
+    paymentId: paymentResult.data.id,
+    receiptNumber: receiptDocument.document_number,
+  });
 
   return {
     success: true as const,
     orderId: completedOrder.id,
     orderNumber: completedOrder.order_number,
+    receiptNumber: receiptDocument.document_number,
     salesChannel: completedOrder.sales_channel,
+    receiptEmail,
     receipt: {
       subtotal: Number(completedOrder.subtotal),
       discount: Number(completedOrder.discount),

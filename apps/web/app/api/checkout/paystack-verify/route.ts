@@ -3,6 +3,7 @@ import { z } from "zod";
 import { verifyOrderPaymentAccessToken } from "@/lib/payments/order-payment-access";
 import { getPaystackMode } from "@/lib/payments/paystack-mode";
 import { createPaystackClient, PaystackApiError } from "@/lib/payments/paystack";
+import { sendVerifiedReceiptEmail } from "@/lib/receipt-delivery";
 import { createSupabaseServiceClient } from "@/lib/supabase/server";
 
 const verifySchema = z.object({
@@ -106,11 +107,16 @@ export async function POST(request: Request) {
       console.error("Verified Paystack payment could not be completed:", completionError);
       return NextResponse.json({ error: "Verified payment could not yet be recorded." }, { status: 409 });
     }
+    const receiptEmail = await sendVerifiedReceiptEmail({
+      orderId: completedOrder.id,
+      paymentId: payment.id,
+    });
 
     return NextResponse.json({
       success: true,
       orderId: completedOrder.id,
       orderNumber: completedOrder.order_number,
+      receiptEmail,
     });
   } catch (error) {
     if (error instanceof PaystackApiError) {

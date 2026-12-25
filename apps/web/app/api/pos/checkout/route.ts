@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getPermissionGuard, getStaffIdentity } from "@/lib/auth/server";
+import { sendVerifiedReceiptEmail } from "@/lib/receipt-delivery";
 import { createSupabaseServiceClient } from "@/lib/supabase/server";
 
 const checkoutSchema = z.object({
@@ -266,9 +267,16 @@ export async function POST(request: Request) {
       actor_user_id: staff.userId,
     });
     if (receiptError || !receiptDocument) throw receiptError ?? new Error("Verified payment receipt could not be issued.");
+    const receiptEmail = await sendVerifiedReceiptEmail({
+      orderId: order.id,
+      paymentId: payment.id,
+      actorUserId: staff.userId,
+      receiptNumber: receiptDocument.document_number,
+    });
 
     return NextResponse.json({
       success: true,
+      receiptEmail,
       change: parsed.data.paymentMode === "CASH"
         ? Number((parsed.data.cashReceived - Number(order.total)).toFixed(2))
         : 0,

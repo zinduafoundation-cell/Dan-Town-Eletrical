@@ -11,6 +11,7 @@ export type ReceiptEffectSale = {
   balanceDue?: number;
   paymentMethod: string;
   date: string;
+  autoPrint?: boolean;
 };
 
 const pendingReceipts: ReceiptEffectSale[] = [];

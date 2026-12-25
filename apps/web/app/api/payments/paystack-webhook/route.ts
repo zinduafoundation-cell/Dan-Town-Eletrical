@@ -3,6 +3,7 @@ import { z } from "zod";
 import { verifyPaystackWebhookSignature } from "@/lib/payments/paystack-webhook";
 import { getPaystackMode } from "@/lib/payments/paystack-mode";
 import { createPaystackClient, PaystackApiError } from "@/lib/payments/paystack";
+import { sendVerifiedReceiptEmail } from "@/lib/receipt-delivery";
 import { createSupabaseServiceClient } from "@/lib/supabase/server";
 
 const webhookSchema = z.object({
@@ -151,7 +152,11 @@ export async function POST(request: Request) {
       console.error("Verified Paystack webhook could not complete the order:", completionError);
       return NextResponse.json({ error: "Verified payment could not yet be recorded." }, { status: 500 });
     }
-    return NextResponse.json({ received: true, status: "completed" });
+    const receiptEmail = await sendVerifiedReceiptEmail({
+      orderId: order.id,
+      paymentId: transaction.payment_id,
+    });
+    return NextResponse.json({ received: true, status: "completed", receiptEmail });
   } catch (error) {
     if (error instanceof PaystackApiError) {
       return NextResponse.json({ error: error.message }, { status: error.status ?? 502 });

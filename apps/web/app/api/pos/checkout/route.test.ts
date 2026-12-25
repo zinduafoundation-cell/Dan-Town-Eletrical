@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   getPermissionGuard: vi.fn(),
   getStaffIdentity: vi.fn(),
   createSupabaseServiceClient: vi.fn(),
+  sendVerifiedReceiptEmail: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/server", () => ({
@@ -12,6 +13,9 @@ vi.mock("@/lib/auth/server", () => ({
 }));
 vi.mock("@/lib/supabase/server", () => ({
   createSupabaseServiceClient: mocks.createSupabaseServiceClient,
+}));
+vi.mock("@/lib/receipt-delivery", () => ({
+  sendVerifiedReceiptEmail: mocks.sendVerifiedReceiptEmail,
 }));
 
 import { POST } from "./route";
@@ -111,9 +115,14 @@ describe("POS checkout API", () => {
     vi.clearAllMocks();
     mocks.getPermissionGuard.mockResolvedValue({ ok: true, status: 200, message: "Authorized", context: {} });
     mocks.getStaffIdentity.mockResolvedValue({ userId: "66666666-6666-4666-8666-666666666666", name: "Cashier", role: "CASHIER" });
+    mocks.sendVerifiedReceiptEmail.mockResolvedValue({ status: "skipped", reason: "customer_email_unavailable" });
   });
 
   it("records the deposit atomically through the sale RPC without follow-up updates", async () => {
+    mocks.sendVerifiedReceiptEmail.mockResolvedValue({
+      status: "failed",
+      reason: "receipt_email_delivery_failed",
+    });
     const order = {
       id: orderId,
       total: 100,
@@ -143,6 +152,13 @@ describe("POS checkout API", () => {
         balanceDue: 60,
         receiptNumber: "RCPT-1",
       },
+      receiptEmail: { status: "failed", reason: "receipt_email_delivery_failed" },
+    });
+    expect(mocks.sendVerifiedReceiptEmail).toHaveBeenCalledWith({
+      orderId,
+      paymentId,
+      actorUserId: "66666666-6666-4666-8666-666666666666",
+      receiptNumber: "RCPT-1",
     });
     expect(rpc).toHaveBeenCalledWith("complete_pos_sale_custom", expect.objectContaining({
       sale_mode: "DEPOSIT",

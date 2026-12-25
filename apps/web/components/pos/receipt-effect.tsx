@@ -51,6 +51,9 @@ export function ReceiptEffect() {
         animationFrame.current = null;
       });
 
+      if (sale.autoPrint) {
+        timers.current.push(window.setTimeout(() => window.print(), 350));
+      }
       timers.current.push(window.setTimeout(() => {
         setVisible(false);
         setReceipt(null);
@@ -109,9 +112,9 @@ export function ReceiptEffect() {
               <X size={17} />
             </button>
           </div>
-          <div className="receipt-effect-printing"><span>Printing your receipt…</span><span className="receipt-effect-progress" /></div>
+          <div className="receipt-effect-printing"><span>{receipt.autoPrint ? "Printing your receipt…" : "Receipt ready to print."}</span><span className="receipt-effect-progress" /></div>
         </div>
-        <article className="receipt-effect-paper" aria-label="Sale receipt">
+        <article className="receipt-effect-paper px-receipt-print" aria-label="Sale receipt">
           <header>
             <span className="receipt-effect-paper-mark" aria-hidden="true">D</span>
             <strong>Dantown Electrical</strong>

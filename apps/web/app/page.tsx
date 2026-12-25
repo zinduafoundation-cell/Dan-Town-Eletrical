@@ -6,6 +6,7 @@ import { createSupabaseServiceClient } from "@/lib/supabase/server";
 import { getHomepageCampaigns } from "@/lib/homepage-campaigns";
 import { getCatalogCategories, getCatalogProducts } from "@dantown/database";
 import { categories as fallbackCategories } from "@/lib/store-data";
+import { WordReveal } from "@/components/word-reveal";
 
 export const dynamic = "force-dynamic";
 
@@ -82,7 +83,7 @@ export default async function HomePage() {
           <section className="dantown-home-hero">
             <div className="dantown-home-hero-copy">
               <p className="eyebrow">{homepageCampaign.badge}</p>
-              <h1>{homepageCampaign.title}</h1>
+              <h1><WordReveal text={homepageCampaign.title} /></h1>
               <p>{homepageCampaign.description}</p>
               <div className="dantown-home-hero-actions">
                 <Link href={homepageCampaign.destination_url} className="button button-primary">
@@ -110,7 +111,7 @@ export default async function HomePage() {
         ) : (
           <section className="dantown-home-hero dantown-home-hero--fallback">
             <div className="dantown-home-hero-copy">
-              <h1>Electrical and solar supplies for your next project</h1>
+              <h1><WordReveal text="Electrical and solar supplies for your next project" /></h1>
               <p>Find cables, lighting, solar power, tools, and more for home and business projects.</p>
               <div className="dantown-home-hero-actions">
                 <Link href="/shop" className="button button-primary">
