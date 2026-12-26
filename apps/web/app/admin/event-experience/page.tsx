@@ -16,7 +16,7 @@ export default async function EventExperiencePage() {
       links={[
         { label: "Centre", href: "/centre" },
         { label: "Event Experience", href: "/admin/event-experience", permission: "settings.manage" },
-        { label: "Promotions", href: "/admin/promotions", permission: "products.update" },
+        { label: "Promotions", href: "/admin/promotions", permission: "promotions.read" },
         { label: "Settings", href: "/admin/settings", permission: "settings.manage" },
       ]}
     >

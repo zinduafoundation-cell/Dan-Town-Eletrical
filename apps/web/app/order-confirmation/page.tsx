@@ -28,6 +28,7 @@ export default async function OrderConfirmationPage({
     delivery_fee: number;
     total: number;
   } | null = null;
+  let cashPayment: { method: "PAY_ON_PICKUP" } | null = null;
 
   if (rawId) {
     const supabase = createSupabaseServiceClient();
@@ -38,6 +39,18 @@ export default async function OrderConfirmationPage({
       .maybeSingle();
     if (error) throw new Error(`Unable to load order status: ${error.message}`);
     order = data;
+    if (order) {
+      const { data: payment, error: paymentError } = await supabase
+        .from("payments")
+        .select("method")
+        .eq("order_id", rawId)
+        .eq("provider", "DANTOWN_CASH")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (paymentError) throw new Error(`Unable to load cash payment status: ${paymentError.message}`);
+      if (payment?.method === "PAY_ON_PICKUP") cashPayment = { method: "PAY_ON_PICKUP" };
+    }
   }
   const paymentReceived = order?.payment_status === "SUCCESS";
   const orderCancelled = order?.order_status === "CANCELLED";
@@ -79,7 +92,9 @@ export default async function OrderConfirmationPage({
                   ? "This order was cancelled. If you have questions about a payment, contact Dantown before placing another order."
                   : paymentReceived
                     ? "Your payment has been confirmed. You can follow the order status as it is prepared."
-                    : "Your order has been received, but payment is still pending. No payment has been taken, and the order will not be processed until payment is confirmed."
+                    : cashPayment
+                      ? "Cash at pickup is selected. Pay in cash when collecting your order; it will remain unpaid until Dantown verifies the payment."
+                      : "Your order has been received, but payment is still pending. No payment has been taken, and the order will not be processed until payment is confirmed."
                 : "We could not find an order for this link. Check the order number or contact Dantown for help."}
             </p>
 
@@ -92,6 +107,10 @@ export default async function OrderConfirmationPage({
                 <span>Payment status</span>
                 <strong>{paymentStatusLabel}</strong>
               </div>
+              {cashPayment && <div className="detail-item">
+                <span>Payment method</span>
+                <strong>Cash at pickup</strong>
+              </div>}
               <div className="detail-item">
                 <span>Subtotal</span>
                 <strong>{formatCurrency(Number(order.subtotal))}</strong>
@@ -115,8 +134,8 @@ export default async function OrderConfirmationPage({
               <h3>What&apos;s next</h3>
               <ul>
                 <li>Save the order number above for reference.</li>
-                {!paymentReceived && <li>Contact Dantown to arrange payment; do not place the same order again.</li>}
-                <li>Your order can be prepared after payment is confirmed.</li>
+                {!paymentReceived && <li>{cashPayment ? "Pay cash when collecting this order; do not place the same order again." : "Contact Dantown to arrange payment; do not place the same order again."}</li>}
+                <li>{cashPayment ? "Dantown will verify cash before releasing the order." : "Your order can be prepared after payment is confirmed."}</li>
               </ul>
             </div>}
 

@@ -20,7 +20,12 @@ const OrderRequestSchema = z.object({
   subtotal: z.number().min(0),
   deliveryFee: z.number().min(0),
   total: z.number().min(0)
-});
+}).refine(
+  (order) => order.fulfillmentType === "pickup"
+    ? order.shippingAddress === null
+    : order.shippingAddress !== null,
+  { path: ["shippingAddress"], message: "Delivery orders require a shipping address." },
+);
 
 export async function POST(request: NextRequest) {
   try {

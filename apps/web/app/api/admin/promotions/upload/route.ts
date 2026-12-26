@@ -50,7 +50,8 @@ async function ensureBannerBucket(supabase: ReturnType<typeof createSupabaseServ
 
 export async function POST(request: Request) {
   try {
-    const guard = await getPermissionGuard("products.update");
+    const createGuard = await getPermissionGuard("promotions.create");
+    const guard = createGuard.ok ? createGuard : await getPermissionGuard("promotions.update");
     if (!guard.ok) return NextResponse.json({ error: guard.message }, { status: guard.status });
 
     const contentLength = Number(request.headers.get("content-length") ?? 0);
@@ -80,7 +81,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "The image content does not match its file type." }, { status: 415 });
     }
 
-    const supabase = createSupabaseServiceClient();
+    const supabase = createSupabaseServiceClient({ fetchTimeoutMs: 15_000 });
     await ensureBannerBucket(supabase);
     const campaign = parsed.data.campaignId ?? "draft";
     const storagePath = `promotions/${campaign}/${crypto.randomUUID()}-${parsed.data.slot}.${imageType.extension}`;

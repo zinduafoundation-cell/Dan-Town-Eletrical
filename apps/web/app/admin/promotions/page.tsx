@@ -6,8 +6,8 @@ import { createSupabaseServiceClient } from "@/lib/supabase/server";
 export const dynamic = "force-dynamic";
 
 export default async function PromotionsPage() {
-  const context = await requireAuthorizedPermission("products.update");
-  const { data, error } = await createSupabaseServiceClient()
+  const context = await requireAuthorizedPermission("promotions.read");
+  const { data, error } = await createSupabaseServiceClient({ fetchTimeoutMs: 10_000 })
     .from("storefront_promotions")
     .select("id,title,description,badge,image_url,mobile_image_url,cta_label,show_on_homepage,destination_url,starts_at,ends_at,is_active,sort_order,created_at")
     .order("sort_order", { ascending: true })
@@ -27,11 +27,16 @@ export default async function PromotionsPage() {
       permissions={context.permissions}
       links={[
         { label: "Centre", href: "/centre" },
-        { label: "Promotions", href: "/admin/promotions", permission: "products.update" },
+        { label: "Promotions", href: "/admin/promotions", permission: "promotions.read" },
         { label: "Catalog", href: "/admin/catalog", permission: "products.update" },
       ]}
     >
-      <PromotionManager initialPromotions={promotions} />
+      <PromotionManager
+        initialPromotions={promotions}
+        canCreate={context.permissions.includes("promotions.create")}
+        canUpdate={context.permissions.includes("promotions.update")}
+        canDelete={context.permissions.includes("promotions.delete")}
+      />
     </PortalShell>
   );
 }

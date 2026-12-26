@@ -1,12 +1,13 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, BadgeCheck, Bolt, ChevronRight, ShieldCheck, SunMedium, Truck, Wrench, Zap } from "lucide-react";
+import { ArrowRight, BadgeCheck, Bolt, ChevronRight, SunMedium, Truck, Wrench, Zap } from "lucide-react";
 import { ProductCard, StorefrontShell } from "@/components/storefront";
 import { createSupabaseServiceClient } from "@/lib/supabase/server";
 import { getHomepageCampaigns } from "@/lib/homepage-campaigns";
 import { getCatalogCategories, getCatalogProducts } from "@dantown/database";
 import { categories as fallbackCategories } from "@/lib/store-data";
 import { WordReveal } from "@/components/word-reveal";
+import { HomepageCampaignCarousel } from "@/components/homepage-campaign-carousel";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,7 @@ function categoryHeroImage(name: string) {
 }
 
 export default async function HomePage() {
-  const supabase = createSupabaseServiceClient();
+  const supabase = createSupabaseServiceClient({ fetchTimeoutMs: 10_000 });
   const currentTimestamp = new Date().getTime();
   const bestSellerRequest = (async () => {
     try {
@@ -57,7 +58,6 @@ export default async function HomePage() {
     }));
 
   const featuredProducts = catalogProducts.slice(0, 8);
-  const homepageCampaign = campaigns[0] ?? null;
   const bestSellerIds = (bestSellerResponse.data ?? []).map((entry) => entry.product_id).filter(Boolean);
   const solarCategory = categoriesData.find((category) => /solar|battery|inverter|backup|power/i.test(`${category.name} ${category.slug}`)) ?? categoriesData[0];
   const [bestSellerProducts, solarProducts] = await Promise.all([
@@ -79,35 +79,8 @@ export default async function HomePage() {
   return (
     <StorefrontShell>
       <div className="dantown-marketplace-home">
-        {homepageCampaign ? (
-          <section className="dantown-home-hero">
-            <div className="dantown-home-hero-copy">
-              <p className="eyebrow">{homepageCampaign.badge}</p>
-              <h1><WordReveal text={homepageCampaign.title} /></h1>
-              <p>{homepageCampaign.description}</p>
-              <div className="dantown-home-hero-actions">
-                <Link href={homepageCampaign.destination_url} className="button button-primary">
-                  {homepageCampaign.cta_label} <ArrowRight size={15} />
-                </Link>
-                <Link href="/shop" className="text-link">Browse catalogue <ChevronRight size={15} /></Link>
-              </div>
-              <div className="dantown-home-hero-proof">
-                <ShieldCheck size={16} />
-                <span>Trusted electrical and solar supply in Kenya</span>
-              </div>
-            </div>
-
-            <div className="dantown-home-hero-visual">
-              <Image
-                src={homepageCampaign.mobile_image_url || homepageCampaign.image_url || "/images/categories/electrical.jpg"}
-                alt={homepageCampaign.title}
-                fill
-                sizes="(max-width: 900px) 100vw, 50vw"
-                priority
-                unoptimized
-              />
-            </div>
-          </section>
+        {campaigns.length ? (
+          <HomepageCampaignCarousel campaigns={campaigns} />
         ) : (
           <section className="dantown-home-hero dantown-home-hero--fallback">
             <div className="dantown-home-hero-copy">

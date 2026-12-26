@@ -74,7 +74,17 @@ function promotionForm(promotion: PromotionView): PromotionForm {
   };
 }
 
-export function PromotionManager({ initialPromotions }: { initialPromotions: PromotionView[] }) {
+export function PromotionManager({
+  initialPromotions,
+  canCreate,
+  canUpdate,
+  canDelete,
+}: {
+  initialPromotions: PromotionView[];
+  canCreate: boolean;
+  canUpdate: boolean;
+  canDelete: boolean;
+}) {
   const [promotions, setPromotions] = useState(initialPromotions);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -182,11 +192,11 @@ export function PromotionManager({ initialPromotions }: { initialPromotions: Pro
 
   return (
     <div className="promotion-manager">
-      <div className="catalog-manager-grid">
+      {(canCreate || (canUpdate && editingId !== null)) && <div className="catalog-manager-grid">
         <form className="catalog-manager-form catalog-simple-form" onSubmit={savePromotion}>
           <p className="eyebrow">Storefront deals</p>
           <h2>{editingId ? "Edit promotion" : "Create a promotion"}</h2>
-          <p>Set a message, optional image, destination, and display dates for the public storefront.</p>
+          <p>Upload a banner, set its message and link, and choose when it appears. Up to five active homepage banners rotate automatically; lower display orders appear first.</p>
           <div className="promotion-preset-row"><button type="button" className="button button-secondary" onClick={applyChristmasPreset}>Use Christmas preset</button></div>
           {message && <div className="catalog-manager-message" role="status">{message}</div>}
           <label>Promotion title<input maxLength={120} required value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} /></label>
@@ -201,7 +211,7 @@ export function PromotionManager({ initialPromotions }: { initialPromotions: Pro
           <label>Starts at (optional)<input type="datetime-local" value={form.startsAt} onChange={(event) => setForm({ ...form, startsAt: event.target.value })} /></label>
           <label>Ends at (optional)<input type="datetime-local" value={form.endsAt} onChange={(event) => setForm({ ...form, endsAt: event.target.value })} /></label>
           <label>Display order<input type="number" min={0} max={10000} value={form.sortOrder} onChange={(event) => setForm({ ...form, sortOrder: Number(event.target.value) })} /></label>
-          <label className="promotion-active-toggle"><input type="checkbox" checked={form.showOnHomepage} onChange={(event) => setForm({ ...form, showOnHomepage: event.target.checked })} /> Show as a homepage campaign banner</label>
+          <label className="promotion-active-toggle"><input type="checkbox" checked={form.showOnHomepage} onChange={(event) => setForm({ ...form, showOnHomepage: event.target.checked })} /> Show as a homepage slide</label>
           <label className="promotion-active-toggle"><input type="checkbox" checked={form.isActive} onChange={(event) => setForm({ ...form, isActive: event.target.checked })} /> Active on the storefront</label>
           <div className="promotion-banner-preview" aria-label="Responsive banner preview">
             <div className="promotion-banner-preview-desktop">
@@ -220,7 +230,7 @@ export function PromotionManager({ initialPromotions }: { initialPromotions: Pro
             {editingId && <button className="button button-secondary" type="button" onClick={resetForm}>Cancel edit</button>}
           </div>
         </form>
-      </div>
+      </div>}
       <section className="catalog-manager-list">
         <div className="section-heading"><div><p className="eyebrow">Promotion library</p><h2>Storefront promotions</h2></div><strong>{promotions.length} promotions</strong></div>
         <div className="catalog-product-list">
@@ -232,10 +242,10 @@ export function PromotionManager({ initialPromotions }: { initialPromotions: Pro
                 <small>{promotion.badge} · {promotion.is_active ? "Active" : "Inactive"} · {promotion.show_on_homepage ? "Homepage banner" : "Promotion only"} · {promotion.destination_url}</small>
                 <small>{promotion.starts_at ? new Date(promotion.starts_at).toLocaleString() : "No start date"} – {promotion.ends_at ? new Date(promotion.ends_at).toLocaleString() : "No end date"}</small>
               </div>
-              <div className="promotion-row-actions">
-                <button type="button" onClick={() => { setEditingId(promotion.id); setForm(promotionForm(promotion)); setMessage(""); }}>Edit</button>
-                <button type="button" onClick={() => void deletePromotion(promotion.id)}>Delete</button>
-              </div>
+              {(canUpdate || canDelete) && <div className="promotion-row-actions">
+                {canUpdate && <button type="button" onClick={() => { setEditingId(promotion.id); setForm(promotionForm(promotion)); setMessage(""); }}>Edit</button>}
+                {canDelete && <button type="button" onClick={() => void deletePromotion(promotion.id)}>Delete</button>}
+              </div>}
             </article>
           )) : <p>No promotions have been created yet.</p>}
         </div>

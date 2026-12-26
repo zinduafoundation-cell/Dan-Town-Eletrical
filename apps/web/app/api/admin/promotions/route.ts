@@ -76,9 +76,9 @@ async function destinationExists(destinationUrl: string, supabase: ReturnType<ty
 
 export async function GET() {
   try {
-    const guard = await getPermissionGuard("products.update");
+    const guard = await getPermissionGuard("promotions.read");
     if (!guard.ok) return NextResponse.json({ error: guard.message }, { status: guard.status });
-    const supabase = createSupabaseServiceClient();
+    const supabase = createSupabaseServiceClient({ fetchTimeoutMs: 10_000 });
     const { data, error } = await supabase
       .from("storefront_promotions")
       .select("id,title,description,badge,image_url,mobile_image_url,cta_label,show_on_homepage,destination_url,starts_at,ends_at,is_active,sort_order,created_at,updated_at")
@@ -95,10 +95,10 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const guard = await getPermissionGuard("products.update");
+    const guard = await getPermissionGuard("promotions.create");
     if (!guard.ok) return NextResponse.json({ error: guard.message }, { status: guard.status });
     const context = guard.context!;
-    const supabase = createSupabaseServiceClient();
+    const supabase = createSupabaseServiceClient({ fetchTimeoutMs: 10_000 });
     const parsed = promotionFields.safeParse(await request.json());
     if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Check the promotion fields." }, { status: 400 });
     if (!await destinationExists(parsed.data.destinationUrl, supabase)) {
@@ -130,9 +130,9 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const guard = await getPermissionGuard("products.update");
+    const guard = await getPermissionGuard("promotions.update");
     if (!guard.ok) return NextResponse.json({ error: guard.message }, { status: guard.status });
-    const supabase = createSupabaseServiceClient();
+    const supabase = createSupabaseServiceClient({ fetchTimeoutMs: 10_000 });
     const body = await request.json();
     const parsedId = idSchema.safeParse(body?.id);
     const parsedFields = promotionFields.safeParse(body);
@@ -167,9 +167,9 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const guard = await getPermissionGuard("products.update");
+    const guard = await getPermissionGuard("promotions.delete");
     if (!guard.ok) return NextResponse.json({ error: guard.message }, { status: guard.status });
-    const supabase = createSupabaseServiceClient();
+    const supabase = createSupabaseServiceClient({ fetchTimeoutMs: 10_000 });
     const parsed = idSchema.safeParse(new URL(request.url).searchParams.get("id"));
     if (!parsed.success) return NextResponse.json({ error: "Choose a valid promotion." }, { status: 400 });
     const { error } = await supabase.from("storefront_promotions").delete().eq("id", parsed.data);

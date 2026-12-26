@@ -342,15 +342,6 @@ body .pos-container .pos-content {
 }
 
 @media (max-width: 1100px) {
-  body .pos-container .pos-topbar {
-    align-items: center !important;
-    flex-direction: row !important;
-  }
-
-  body .pos-container .pos-topbar-right {
-    display: flex !important;
-  }
-
   .px-register {
     grid-template-columns: minmax(0, 1fr);
   }

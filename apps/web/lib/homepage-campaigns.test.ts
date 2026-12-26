@@ -6,13 +6,14 @@ function createQuery(result: { data: unknown[] | null; error: { code: string; me
   const query = {
     select: vi.fn(),
     eq: vi.fn(),
+    not: vi.fn(),
     or: vi.fn(),
     order: vi.fn(),
     limit: vi.fn(),
     then: (resolve: (value: typeof result) => unknown, reject?: (error: unknown) => unknown) =>
       Promise.resolve(result).then(resolve, reject),
   };
-  for (const method of [query.select, query.eq, query.or, query.order, query.limit]) {
+  for (const method of [query.select, query.eq, query.not, query.or, query.order, query.limit]) {
     method.mockReturnValue(query);
   }
   return query;
@@ -68,5 +69,37 @@ describe("homepage campaign loading", () => {
     await expect(getHomepageCampaigns(client)).resolves.toEqual([]);
     expect(client.from).toHaveBeenCalledOnce();
     expect(error).toHaveBeenCalledOnce();
+  });
+
+  it("returns at most five image-backed homepage slides", async () => {
+    const query = createQuery({
+      data: [
+        {
+          id: "campaign-1",
+          title: "Solar offer",
+          description: "Save on solar",
+          badge: "Offer",
+          image_url: "/solar.jpg",
+          mobile_image_url: null,
+          cta_label: "Shop now",
+          destination_url: "/deals",
+        },
+        {
+          id: "campaign-2",
+          title: "No banner",
+          description: "",
+          badge: "Offer",
+          image_url: null,
+          mobile_image_url: null,
+          cta_label: "Shop now",
+          destination_url: "/deals",
+        },
+      ],
+      error: null,
+    });
+
+    await expect(getHomepageCampaigns(createClient([query]))).resolves.toHaveLength(1);
+    expect(query.not).toHaveBeenCalledWith("image_url", "is", null);
+    expect(query.limit).toHaveBeenCalledWith(5);
   });
 });

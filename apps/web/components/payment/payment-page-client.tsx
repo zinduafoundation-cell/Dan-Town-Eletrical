@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   ArrowLeft,
+  Banknote,
   Check,
   CreditCard,
   LockKeyhole,
@@ -24,6 +26,8 @@ type Props = {
   orderNumber: string;
   total: number;
   enabledProviders: Array<"PESAPAL" | "PAYSTACK">;
+  cashAtPickupAvailable: boolean;
+  cashUnavailableForDelivery: boolean;
 };
 
 export function PaymentPageClient({
@@ -31,15 +35,24 @@ export function PaymentPageClient({
   orderNumber,
   total,
   enabledProviders,
+  cashAtPickupAvailable,
+  cashUnavailableForDelivery,
 }: Props) {
+  const router = useRouter();
   const [paymentToken, setPaymentToken] = useState("");
   const [paymentTokenReady, setPaymentTokenReady] = useState(false);
   const [email, setEmail] = useState("");
   const [paymentError, setPaymentError] = useState("");
   const [startingPayment, setStartingPayment] = useState(false);
-  const [selectedProvider, setSelectedProvider] = useState<"PESAPAL" | "PAYSTACK">(
-    enabledProviders.includes("PESAPAL") ? "PESAPAL" : "PAYSTACK",
+  const [selectedMethod, setSelectedMethod] = useState<"PESAPAL" | "PAYSTACK" | "CASH">(
+    enabledProviders.includes("PESAPAL")
+      ? "PESAPAL"
+      : enabledProviders.includes("PAYSTACK")
+        ? "PAYSTACK"
+        : cashAtPickupAvailable ? "CASH" : "PESAPAL",
   );
+  const cashSelected = selectedMethod === "CASH";
+  const onlineProviderAvailable = selectedMethod !== "CASH" && enabledProviders.includes(selectedMethod);
 
   useEffect(() => {
     if (!orderId) return;
@@ -106,10 +119,11 @@ export function PaymentPageClient({
   }
 
   const startProviderCheckout = async () => {
+    if (selectedMethod === "CASH") return;
     setStartingPayment(true);
     setPaymentError("");
     try {
-      const response = await fetch(`/api/checkout/${selectedProvider.toLowerCase()}-init`, {
+      const response = await fetch(`/api/checkout/${selectedMethod.toLowerCase()}-init`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ orderId, email, paymentToken })
@@ -128,16 +142,38 @@ export function PaymentPageClient({
           "error" in result &&
           typeof result.error === "string"
             ? result.error
-            : "Unable to start Pesapal checkout.";
+            : `Unable to start ${selectedMethod} checkout.`;
         throw new Error(message);
       }
       window.sessionStorage.setItem(`dantown-payment-token:${orderId}`, paymentToken);
       window.location.assign(result.redirectUrl);
     } catch (error) {
-      setPaymentError(error instanceof Error ? error.message : `Unable to start ${selectedProvider} checkout.`);
+      setPaymentError(error instanceof Error ? error.message : `Unable to start ${selectedMethod} checkout.`);
       setStartingPayment(false);
     }
   };
+
+  const startCashCheckout = async () => {
+    setStartingPayment(true);
+    setPaymentError("");
+    try {
+      const response = await fetch("/api/checkout/cash", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId, paymentToken }),
+      });
+      const result: { error?: string } = await response.json();
+      if (!response.ok) {
+        throw new Error(result.error || "Unable to place this cash-at-pickup order.");
+      }
+      router.push(`/order-confirmation?orderId=${encodeURIComponent(orderId)}`);
+    } catch (error) {
+      setPaymentError(error instanceof Error ? error.message : "Unable to place this cash-at-pickup order.");
+      setStartingPayment(false);
+    }
+  };
+
+  const selectedProviderName = selectedMethod === "PESAPAL" ? "Pesapal" : selectedMethod === "PAYSTACK" ? "Paystack" : "";
 
   return (
     <main className="page-shell payment-page">
@@ -194,9 +230,9 @@ export function PaymentPageClient({
               ORDER {orderNumber}
             </span>
 
-            <h1>Complete your payment</h1>
+            <h1>Choose how to pay</h1>
 
-            <p>Your order will be processed only after the selected provider confirms payment directly with our server.</p>
+            <p>Online payments are confirmed by the provider. Cash-at-pickup orders stay unpaid until Dantown verifies the cash.</p>
           </div>
 
           {/* PAYMENT METHODS */}
@@ -206,7 +242,7 @@ export function PaymentPageClient({
                 <span className="section-number">01</span>
                 <div>
                   <h2>Payment method</h2>
-                  <p>Select a payment provider available for this order.</p>
+                  <p>Select a payment method available for this order.</p>
                 </div>
               </div>
             </div>
@@ -214,26 +250,50 @@ export function PaymentPageClient({
             <div className="payment-methods">
               {enabledProviders.map((provider) => (
                 <button
-                  className={`payment-method${selectedProvider === provider ? " selected" : ""}`}
+                  className={`payment-method${selectedMethod === provider ? " selected" : ""}`}
                   type="button"
                   key={provider}
-                  aria-pressed={selectedProvider === provider}
-                  onClick={() => setSelectedProvider(provider)}
+                  aria-pressed={selectedMethod === provider}
+                  onClick={() => setSelectedMethod(provider)}
                 >
                   <div className="method-icon"><CreditCard size={22} /></div>
                   <div className="method-content">
                     <div className="method-title">
                       <strong>{provider === "PESAPAL" ? "Pesapal" : "Paystack"}</strong>
-                      {selectedProvider === provider && <span className="recommended">Secure checkout</span>}
+                      {selectedMethod === provider && <span className="recommended">Secure checkout</span>}
                     </div>
                     <p>{provider === "PESAPAL"
                       ? "Pay using the payment methods securely enabled in Pesapal checkout."
                       : "Continue to Paystack’s secure checkout to complete your payment."}</p>
                   </div>
-                  <div className="method-radio">{selectedProvider === provider && <Check size={15} />}</div>
+                  <div className="method-radio">{selectedMethod === provider && <Check size={15} />}</div>
                 </button>
               ))}
-              {enabledProviders.length === 0 && (
+              {cashAtPickupAvailable && (
+                <button
+                  className={`payment-method${cashSelected ? " selected" : ""}`}
+                  type="button"
+                  aria-pressed={cashSelected}
+                  onClick={() => setSelectedMethod("CASH")}
+                >
+                  <div className="method-icon"><Banknote size={22} /></div>
+                  <div className="method-content">
+                    <div className="method-title">
+                      <strong>Cash at pickup</strong>
+                      {cashSelected && <span className="recommended">Test option</span>}
+                    </div>
+                    <p>Pay in cash when collecting your order. It will remain unpaid until Dantown verifies collection.</p>
+                  </div>
+                  <div className="method-radio">{cashSelected && <Check size={15} />}</div>
+                </button>
+              )}
+              {cashUnavailableForDelivery && (
+                <div className="payment-help">
+                  <AlertCircle size={16} />
+                  <span>Cash is currently available for pickup orders only. Choose pickup to pay cash; delivery orders require an enabled online payment provider.</span>
+                </div>
+              )}
+              {enabledProviders.length === 0 && !cashAtPickupAvailable && (
                 <div className="payment-help">
                   <AlertCircle size={16} />
                   <span>No online payment method is configured. Contact Dantown support to complete this order.</span>
@@ -242,15 +302,16 @@ export function PaymentPageClient({
             </div>
           </div>
 
-          <div className="payment-section payment-input-section">
-            <div className="section-heading">
-              <div>
-                <span className="section-number">02</span>
+          {!cashSelected && onlineProviderAvailable && (
+            <div className="payment-section payment-input-section">
+              <div className="section-heading">
                 <div>
-                  <h2>Email for payment</h2>
-                  <p>The selected provider uses this address for the secure payment session.</p>
+                  <span className="section-number">02</span>
+                  <div>
+                    <h2>Email for payment</h2>
+                    <p>The selected provider uses this address for the secure payment session.</p>
+                  </div>
                 </div>
-              </div>
               </div>
               <label className="form-field">
                 <span>Email address</span>
@@ -262,24 +323,19 @@ export function PaymentPageClient({
                   required
                 />
               </label>
-              {enabledProviders.length === 0 && (
-                <div className="payment-help">
-                  <AlertCircle size={16} />
-                  <span>Payment methods are unavailable. Contact the Dantown administrator.</span>
-                </div>
-              )}
-          </div>
+            </div>
+          )}
 
           {/* ACTION */}
           <div className="payment-action">
             <button
               type="button"
               className="button button-primary payment-button"
-              onClick={startProviderCheckout}
-              disabled={!enabledProviders.length || !email.trim() || startingPayment || !paymentToken}
+              onClick={cashSelected ? startCashCheckout : startProviderCheckout}
+              disabled={startingPayment || !paymentToken || (cashSelected ? !cashAtPickupAvailable : !onlineProviderAvailable || !email.trim())}
             >
               {startingPayment ? <Loader2 className="animate-spin" size={18} /> : null}
-              <span>{enabledProviders.length ? `Continue to ${selectedProvider === "PESAPAL" ? "Pesapal" : "Paystack"}` : "Payment unavailable"}</span>
+              <span>{startingPayment ? "Preparing order…" : cashSelected ? "Place cash-at-pickup order" : onlineProviderAvailable ? `Continue to ${selectedProviderName}` : "Payment unavailable"}</span>
             </button>
             {paymentError && <p className="payment-error" role="alert">{paymentError}</p>}
 
@@ -320,7 +376,7 @@ export function PaymentPageClient({
           <div className="summary-row">
             <span>Payment</span>
 
-            <strong>{selectedProvider === "PESAPAL" ? "Pesapal" : "Paystack"}</strong>
+            <strong>{cashSelected ? "Cash at pickup" : selectedProviderName}</strong>
           </div>
 
           <div className="summary-row">

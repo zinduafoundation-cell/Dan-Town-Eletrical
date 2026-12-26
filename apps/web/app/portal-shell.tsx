@@ -26,6 +26,12 @@ const portalNavigationGroups: PortalNavigationItem[] = [
     icon: "Home",
   },
   {
+    label: "Promotions",
+    href: "/admin/promotions",
+    icon: "Store",
+    permission: "promotions.read",
+  },
+  {
     label: "Sell",
     href: "/pos/new-sale",
     icon: "ShoppingCart",

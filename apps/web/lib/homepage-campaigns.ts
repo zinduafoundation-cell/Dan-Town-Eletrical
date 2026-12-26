@@ -1,6 +1,6 @@
 import type { createSupabaseServiceClient } from "@/lib/supabase/server";
 
-type HomeCampaign = {
+export type HomeCampaign = {
   id: string;
   title: string;
   description: string;
@@ -18,7 +18,7 @@ type HomeCampaignRecord = Omit<HomeCampaign, "mobile_image_url"> & {
 type ServiceClient = ReturnType<typeof createSupabaseServiceClient>;
 
 function mapCampaigns(data: HomeCampaignRecord[]): HomeCampaign[] {
-  return data.map((item) => ({
+  return data.filter((item) => item.image_url).map((item) => ({
     id: item.id,
     title: item.title,
     description: item.description,
@@ -39,11 +39,12 @@ export async function getHomepageCampaigns(supabase: ServiceClient): Promise<Hom
       .select("id,title,description,badge,image_url,mobile_image_url,cta_label,destination_url")
       .eq("is_active", true)
       .eq("show_on_homepage", true)
+      .not("image_url", "is", null)
       .or(`starts_at.is.null,starts_at.lte.${now}`)
       .or(`ends_at.is.null,ends_at.gte.${now}`)
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: false })
-      .limit(6);
+      .limit(5);
 
     const errorText = `${error?.code ?? ""} ${error?.message ?? ""}`;
     const isMissingStorefrontTable =
@@ -67,11 +68,12 @@ export async function getHomepageCampaigns(supabase: ServiceClient): Promise<Hom
         .select("id,title,description,badge,image_url,cta_label,destination_url")
         .eq("is_active", true)
         .eq("show_on_homepage", true)
+        .not("image_url", "is", null)
         .or(`starts_at.is.null,starts_at.lte.${now}`)
         .or(`ends_at.is.null,ends_at.gte.${now}`)
         .order("sort_order", { ascending: true })
         .order("created_at", { ascending: false })
-        .limit(6);
+        .limit(5);
       if (fallback.error) return [];
       return mapCampaigns(fallback.data ?? []);
     }

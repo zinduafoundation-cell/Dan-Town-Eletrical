@@ -90,7 +90,7 @@ function asRecord(value: unknown): Record<string, unknown> {
 
 export async function resolveActiveEventTheme(now = new Date()): Promise<ActiveEventTheme> {
   try {
-    const supabase = createSupabaseServiceClient();
+    const supabase = createSupabaseServiceClient({ fetchTimeoutMs: 10_000 });
     const [{ data: campaigns, error: campaignError }, { data: themes, error: themeError }] = await Promise.all([
       supabase
         .from("event_campaigns")

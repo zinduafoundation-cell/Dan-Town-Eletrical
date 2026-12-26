@@ -10573,6 +10573,121 @@ body .store-shell .dan-ai-launcher { bottom: calc(148px + env(safe-area-inset-bo
 .dantown-home-hero-visual img {
   object-fit: cover;
 }
+.dantown-home-hero--carousel {
+  align-items: center;
+  display: flex;
+  min-height: clamp(430px, 42vw, 570px);
+  padding: clamp(30px, 5vw, 64px);
+  position: relative;
+}
+.dantown-home-hero--carousel::before {
+  background: linear-gradient(90deg, rgba(4, 18, 34, .9) 0%, rgba(4, 18, 34, .68) 48%, rgba(4, 18, 34, .12) 100%);
+  content: "";
+  inset: 0;
+  position: absolute;
+  z-index: 1;
+}
+.dantown-home-hero-carousel-image {
+  animation: dantown-promotion-fade .45s ease both;
+  inset: 0;
+  position: absolute;
+}
+.dantown-home-hero-carousel-image picture {
+  display: block;
+  height: 100%;
+  position: relative;
+  width: 100%;
+}
+.dantown-home-hero-carousel-image img {
+  object-fit: cover;
+  object-position: center;
+}
+.dantown-home-hero--carousel .dantown-home-hero-copy {
+  max-width: 680px;
+  padding: 0;
+  position: relative;
+  z-index: 2;
+}
+.dantown-home-hero--carousel .dantown-home-hero-copy .eyebrow {
+  color: #d1ff42;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.dantown-home-hero--carousel .dantown-home-hero-copy h1 {
+  animation: dantown-promotion-copy-in .5s ease both;
+  text-wrap: balance;
+}
+.dantown-home-hero--carousel .dantown-home-hero-actions {
+  flex-wrap: wrap;
+}
+.dantown-home-hero--carousel .dantown-home-hero-actions .text-link {
+  color: #fff;
+}
+.dantown-home-hero-carousel-controls {
+  align-items: center;
+  background: rgba(7, 26, 51, .66);
+  border: 1px solid rgba(255, 255, 255, .25);
+  border-radius: 999px;
+  bottom: 24px;
+  color: #fff;
+  display: flex;
+  gap: 12px;
+  padding: 6px 10px;
+  position: absolute;
+  right: 28px;
+  z-index: 3;
+}
+.dantown-home-hero-carousel-controls > button {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  height: 34px;
+  justify-content: center;
+  width: 34px;
+}
+.dantown-home-hero-carousel-controls > button:hover,
+.dantown-home-hero-carousel-controls > button:focus-visible {
+  background: rgba(255, 255, 255, .16);
+}
+.dantown-home-hero-carousel-dots {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+}
+.dantown-home-hero-carousel-dots button {
+  background: rgba(255, 255, 255, .55);
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  height: 8px;
+  padding: 0;
+  transition: background .2s ease, width .2s ease;
+  width: 8px;
+}
+.dantown-home-hero-carousel-dots button.is-active {
+  background: #d1ff42;
+  width: 22px;
+}
+.dantown-home-hero-carousel-controls > span {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  min-width: 30px;
+  text-align: center;
+}
+@keyframes dantown-promotion-fade {
+  from { opacity: .45; }
+  to { opacity: 1; }
+}
+@keyframes dantown-promotion-copy-in {
+  from { opacity: .65; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 .dantown-section {
   margin: 0 auto;
   max-width: 1320px;
@@ -10701,12 +10816,24 @@ body .store-shell .dan-ai-launcher { bottom: calc(148px + env(safe-area-inset-bo
 @media (max-width: 640px) {
 .dantown-marketplace-home { gap: 18px; }
 .dantown-home-hero { border-radius: 22px; margin-top: 8px; padding: 18px 16px; }
+.dantown-home-hero--carousel { min-height: 470px; padding: 24px 18px 88px; }
+.dantown-home-hero--carousel::before { background: linear-gradient(0deg, rgba(4,18,34,.94), rgba(4,18,34,.54)); }
+.dantown-home-hero-carousel-controls { bottom: 16px; left: 50%; right: auto; transform: translateX(-50%); }
 .dantown-home-hero-copy h1 { font-size: 2.4rem; }
 .dantown-home-hero-visual { min-height: 260px; }
 .dantown-home-hero-actions { align-items: stretch; flex-direction: column; }
 .dantown-home-hero-actions .button { justify-content: center; width: 100%; }
 .dantown-section-heading { align-items: flex-start; flex-direction: column; }
 .dantown-category-grid, .dantown-service-grid, .dantown-trust-grid { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dantown-home-hero-carousel-image,
+  .dantown-home-hero--carousel .dantown-home-hero-copy h1 {
+    animation: none;
+  }
+  .dantown-home-hero-carousel-dots button {
+    transition: none;
+  }
 }
 .pos-cart input,
 .pos-cart [type="email"] {
